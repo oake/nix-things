@@ -64,18 +64,89 @@ pkgs.stdenv.mkDerivation (finalAttrs: {
     pkgs.wayland
   ];
 
-  cmakeFlags = [ (lib.cmakeBool "BUILD_TESTING" false) ];
+  cmakeFlags = [
+    (lib.cmakeBool "BUILD_TESTING" false)
+  ];
 
   postPatch = ''
-    # The upstream shortcut generator only searches /usr.
+    # Steam can see the NixOS system profile from both its launcher and client.
     substituteInPlace src/core/SteamShortcutManager.cpp \
-      --replace-fail 'QStringLiteral("/usr/local/bin/couchplay-gamemode")' \
-      "QStringLiteral(\"$out/bin/couchplay-gamemode\")"
+      --replace-fail 'QStringLiteral("/usr/bin/couchplay-gamemode"),' \
+        'QStringLiteral("/nix/var/nix/profiles/system/sw/bin/couchplay-gamemode"),
+                                    QStringLiteral("/usr/bin/couchplay-gamemode"),' \
+      --replace-fail 'info.isExecutable() && !info.isSymLink()' \
+        'info.isExecutable()
+            && (!info.isSymLink() || candidate == QLatin1String("/nix/var/nix/profiles/system/sw/bin/couchplay-gamemode"))'
+
+    # Steam's runtime can shadow the default session bus config of the player sandbox.
+    substituteInPlace src/core/SandboxCommand.cpp \
+      --replace-fail '#include "SandboxCommand.h"' '#include "SandboxCommand.h"
+    #include <QtCore/qtenvironmentvariables.h>' \
+      --replace-fail 'QStringLiteral("dbus-run-session") << QStringLiteral("--")' \
+        'QStringLiteral("${lib.getExe' pkgs.dbus "dbus-run-session"}")
+         << QStringLiteral("--config-file=${pkgs.dbus}/share/dbus-1/session.conf") << QStringLiteral("--")' \
+      --replace-fail '<< QStringLiteral("DBUS_SESSION_BUS_ADDRESS");' \
+        '<< QStringLiteral("DBUS_SESSION_BUS_ADDRESS");
+
+        // Let nested Gamescope identify installer windows from the nested Steam launch.
+        // Otherwise it picks up the outer shortcut ID from the inherited cgroup path.
+        if (qEnvironmentVariable("SteamClientLaunch") == QStringLiteral("1")) {
+            argv << QStringLiteral("--unshare-cgroup");
+        }
+
+        // Each player starts its own Steam client on a single Xwayland display,
+        // even when the host launched CouchPlay as a Steam shortcut.
+        for (const QString &name : {QStringLiteral("STEAM_STEAMRT_RECURSION_GUARD"),
+                                    QStringLiteral("STEAM_MULTIPLE_XWAYLANDS"),
+                                    QStringLiteral("SteamAppId"), QStringLiteral("SteamGameId"),
+                                    QStringLiteral("SteamOverlayGameId"), QStringLiteral("SteamClientLaunch")}) {
+            argv << QStringLiteral("--unsetenv") << name;
+        }'
 
     # KWin uses --wayland-display for the parent display and --socket for clients.
     substituteInPlace scripts/couchplay-gamemode.sh \
-      --replace-fail '--wayland-display "$CP_WAYLAND_DISPLAY"' '--socket "$CP_WAYLAND_DISPLAY"'
+      --replace-fail 'set -euo pipefail' 'set -euo pipefail
+
+    if [[ "''${XDG_CURRENT_DESKTOP:-}" == gamescope && "''${COUCHPLAY_REPLACE_STEAM:-}" == 1 ]]; then
+        exec '"$out"'/libexec/couchplay-steam-session start "$@"
+    fi' \
+      --replace-fail '--wayland-display "$CP_WAYLAND_DISPLAY"' '--socket "$CP_WAYLAND_DISPLAY"' \
+      --replace-fail 'for _ in $(seq 1 20); do' 'for _ in $(seq 1 20); do
+        if ! kill -0 "$KWIN_PID" 2>/dev/null; then
+            echo "Error: KWin exited during startup." >&2
+            exit 1
+        fi' \
+      --replace-fail 'CP_WAYLAND_DISPLAY="couchplay-$$"' '
+    # Gaming Mode may expose its output size only on the parent Xwayland display.
+    if [[ -n "''${DISPLAY:-}" && ( -z "''${GAMESCOPE_WIDTH:-}" || -z "''${GAMESCOPE_HEIGHT:-}" ) ]] &&
+        screen=$(LC_ALL=C ${lib.getExe' pkgs.xwininfo "xwininfo"} -root 2>/dev/null) &&
+        [[ $screen =~ -geometry[[:space:]]+([0-9]+)x([0-9]+) ]]; then
+        GAMESCOPE_WIDTH="''${GAMESCOPE_WIDTH:-''${BASH_REMATCH[1]}}"
+        GAMESCOPE_HEIGHT="''${GAMESCOPE_HEIGHT:-''${BASH_REMATCH[2]}}"
+    fi
+
+    CP_WAYLAND_DISPLAY="couchplay-$$"'
     patchShebangs scripts/couchplay-gamemode.sh
+
+    substituteInPlace src/core/SteamConfigManager.cpp \
+      --replace-fail '    // compatdata (Proton prefixes: saves, settings) is deliberately never shared.' \
+        '    // Reuse the existing per-player prefix for a game in a shared library.
+    // Both paths stay private to this player, and the mount leaves any alternate prefix intact.
+    const SteamPaths playerSteam = getTargetSteamPaths(player);
+    if (playerSteam.valid) {
+        const QDir compatdata(playerSteam.steamRoot + QStringLiteral("/steamapps/compatdata"));
+        for (int i = 0; i < m_libraries.size(); ++i) {
+            for (quint32 appId : m_libraries.at(i).appIds) {
+                const QString prefix = compatdata.filePath(QString::number(appId));
+                if (!QFileInfo(prefix + QStringLiteral("/pfx")).isDir()) {
+                    continue;
+                }
+                const QString target = QDir::homePath()
+                    + QStringLiteral("/.couchplay/steam-libs/%1/steamapps/compatdata/%2").arg(i).arg(appId);
+                mounts.append({SandboxMount::Bind, prefix, target, {}, {}, {}});
+            }
+        }
+    }'
 
     substituteInPlace src/core/GamescopeInstance.cpp \
       --replace-fail 'QStringList envVars;' \
@@ -90,6 +161,17 @@ pkgs.stdenv.mkDerivation (finalAttrs: {
     if (qEnvironmentVariable("XDG_CURRENT_DESKTOP") == QStringLiteral("KDE")) {
         envVars << QStringLiteral("COUCHPLAY_HIDE_HOST_CURSOR=1");
     }'
+  '';
+
+  postInstall = ''
+    install -Dm755 ${./steam-session.sh} "$out/libexec/couchplay-steam-session"
+    substituteInPlace "$out/libexec/couchplay-steam-session" \
+      --replace-fail @out@ "$out" \
+      --replace-fail @systemctl@ ${lib.getExe' pkgs.systemd "systemctl"} \
+      --replace-fail @coreutils@ ${pkgs.coreutils}/bin \
+      --replace-fail @kwin@ ${lib.getExe' kdePackages.kwin "kwin_wayland"} \
+      --replace-fail @dbus@ ${pkgs.dbus}
+    patchShebangs "$out/libexec/couchplay-steam-session"
   '';
 
   qtWrapperArgs = [
