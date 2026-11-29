@@ -8,18 +8,18 @@ let
 in
 pkgs.rustPlatform.buildRustPackage (finalAttrs: {
   inherit pname;
-  version = "0.64.0";
+  version = "0.68.0";
 
   src = pkgs.fetchFromGitHub {
     owner = "trycua";
     repo = "cua";
     tag = "cua-driver-rs-v${finalAttrs.version}";
-    hash = "sha256-xXrR62+VxFSmZG32ADKKpR1y0woubVCx9yyXYq/1tlY=";
+    hash = "sha256-dJgu2PIP1xGytRJ+NXVcdF1P+xTgld1doS73/YgLYxs=";
   };
 
   cargoRoot = "libs/cua-driver/rust";
   buildAndTestSubdir = "libs/cua-driver/rust";
-  cargoHash = "sha256-Uh6BHHN1jFoOwalnm+rwXhjFoHcxPJBytJ6elCV9mzw=";
+  cargoHash = "sha256-obq7WRZaiZnBPBYE5c2hym1Vzz7tRc0lP+2dAGVxcAY=";
 
   patches = lib.optionals isDarwin [
     ./relocatable-app.patch
