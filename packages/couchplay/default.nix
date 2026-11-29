@@ -77,11 +77,16 @@ pkgs.stdenv.mkDerivation (finalAttrs: {
       --replace-fail '--wayland-display "$CP_WAYLAND_DISPLAY"' '--socket "$CP_WAYLAND_DISPLAY"'
     patchShebangs scripts/couchplay-gamemode.sh
 
-    # Enable the Gamescope cursor change only when CouchPlay launches from Plasma.
     substituteInPlace src/core/GamescopeInstance.cpp \
       --replace-fail 'QStringList envVars;' \
         'QStringList envVars;
 
+    // Let nested Steam handle its volume keys, as in a full Gamescope session.
+    if (config.value(QStringLiteral("launcherId")).toString() == QLatin1String("steam")) {
+        envVars << QStringLiteral("STEAM_ENABLE_VOLUME_HANDLER=1");
+    }
+
+    // Hide the host cursor fallback when CouchPlay launches from Plasma.
     if (qEnvironmentVariable("XDG_CURRENT_DESKTOP") == QStringLiteral("KDE")) {
         envVars << QStringLiteral("COUCHPLAY_HIDE_HOST_CURSOR=1");
     }'
