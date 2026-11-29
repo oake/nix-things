@@ -8,11 +8,26 @@ let
   # Hide Gamescope's host cursor fallback while keeping the nested client's cursor.
   gamescope = pkgs.gamescope.overrideAttrs (old: {
     postPatch = (old.postPatch or "") + ''
-      substituteInPlace src/Backends/WaylandBackend.cpp \
-        --replace-fail 'if ( bUseHostCursor && m_pDefaultCursorSurface )' \
-          'if ( bUseHostCursor && m_pDefaultCursorSurface && getenv( "COUCHPLAY_HIDE_HOST_CURSOR" ) )
-            wl_pointer_set_cursor( m_pPointer, m_uPointerEnterSerial, nullptr, 0, 0 );
-        else if ( bUseHostCursor && m_pDefaultCursorSurface )'
+        substituteInPlace src/Backends/WaylandBackend.cpp \
+          --replace-fail 'if ( bUseHostCursor && m_pDefaultCursorSurface )' \
+            'if ( bUseHostCursor && m_pDefaultCursorSurface && getenv( "COUCHPLAY_HIDE_HOST_CURSOR" ) )
+              wl_pointer_set_cursor( m_pPointer, m_uPointerEnterSerial, nullptr, 0, 0 );
+          else if ( bUseHostCursor && m_pDefaultCursorSurface )'
+
+        # Steam's container rebuilds XDG_RUNTIME_DIR but shares the player's private /tmp.
+        substituteInPlace src/Utils/TempFiles.cpp \
+          --replace-fail '#include <cstdlib>' '#include <cstdlib>
+      #include <cstring>' \
+          --replace-fail 'const char *pXDGPath = getenv( "XDG_RUNTIME_DIR" );' \
+            'const char *pXDGPath = getenv( "XDG_RUNTIME_DIR" );
+          if ( getenv( "COUCHPLAY_SANDBOX_ID" ) && std::strcmp( pszTemplate, k_szGamescopeTempMangoappTemplate ) == 0 )
+              pXDGPath = "/tmp";'
+
+        # Write text rather than including the C string terminator in MangoApp's option name.
+        substituteInPlace src/main.cpp \
+          --replace-fail 'const char szDefaultConfig[] = "no_display";' 'const char szDefaultConfig[] = "no_display\n";' \
+          --replace-fail 'fwrite( szDefaultConfig, 1, sizeof( szDefaultConfig ), pMangoConfigFile );' \
+            'fwrite( szDefaultConfig, 1, sizeof( szDefaultConfig ) - 1, pMangoConfigFile );'
     '';
   });
 
@@ -20,6 +35,7 @@ let
     pkgs.bubblewrap
     pkgs.dbus
     gamescope
+    pkgs.mangohud
   ];
 in
 pkgs.stdenv.mkDerivation (finalAttrs: {
@@ -101,6 +117,13 @@ pkgs.stdenv.mkDerivation (finalAttrs: {
                                     QStringLiteral("SteamAppId"), QStringLiteral("SteamGameId"),
                                     QStringLiteral("SteamOverlayGameId"), QStringLiteral("SteamClientLaunch")}) {
             argv << QStringLiteral("--unsetenv") << name;
+        }
+
+        // MangoApp frame statistics use a SysV queue shared by processes in this sandbox.
+        // Give each player its own queue and let Gamescope create a fresh overlay config.
+        if (spec.gamescopeArgs.contains(QStringLiteral("--mangoapp"))) {
+            argv << QStringLiteral("--unshare-ipc");
+            argv << QStringLiteral("--unsetenv") << QStringLiteral("MANGOHUD_CONFIGFILE");
         }'
 
     # KWin uses --wayland-display for the parent display and --socket for clients.
@@ -149,6 +172,15 @@ pkgs.stdenv.mkDerivation (finalAttrs: {
     }'
 
     substituteInPlace src/core/GamescopeInstance.cpp \
+      --replace-fail 'args << QStringLiteral("-e");' \
+        'args << QStringLiteral("-e") << QStringLiteral("--mangoapp");' \
+      --replace-fail 'spec.gameCommand = gameCommand;' \
+        'spec.gameCommand = gameCommand;
+    if (spec.gamescopeArgs.contains(QStringLiteral("--mangoapp"))
+        && !spec.gameCommand.contains(QStringLiteral("-steamos3"))) {
+        // Use the same SteamOS performance controls as the normal Gaming Mode launcher.
+        spec.gameCommand.insert(1, QStringLiteral("-steamos3"));
+    }' \
       --replace-fail 'QStringList envVars;' \
         'QStringList envVars;
 
