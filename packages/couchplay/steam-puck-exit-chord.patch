@@ -1,0 +1,161 @@
+diff --git a/src/core/PadForwarder.cpp b/src/core/PadForwarder.cpp
+index a9115ea..05544f2 100644
+--- a/src/core/PadForwarder.cpp
++++ b/src/core/PadForwarder.cpp
+@@ -147,6 +147,11 @@ void PadForwarder::attachSteamOutput(const QString &devicePath, const QString &s
+     sendLine(QStringLiteral("attach-steam ") + devicePath + QLatin1Char(' ') + sysname);
+ }
+
++void PadForwarder::watchSteamController(const QString &devicePath)
++{
++    sendLine(QStringLiteral("watch-steam-controller ") + devicePath);
++}
++
+ void PadForwarder::detach(const QString &devicePath)
+ {
+     sendLine(QStringLiteral("detach ") + devicePath);
+diff --git a/src/core/PadForwarder.h b/src/core/PadForwarder.h
+index ee23539..7f72f12 100644
+--- a/src/core/PadForwarder.h
++++ b/src/core/PadForwarder.h
+@@ -35,6 +35,7 @@ public:
+
+     void attach(const QString &devicePath);
+     void attachSteamOutput(const QString &devicePath, const QString &sysname);
++    void watchSteamController(const QString &devicePath);
+     void detach(const QString &devicePath);
+
+     /** Close stdin (the tool destroys the pad), then kill if it lingers. */
+diff --git a/src/core/SessionRunner.cpp b/src/core/SessionRunner.cpp
+index 4d009c6..0f88081 100644
+--- a/src/core/SessionRunner.cpp
++++ b/src/core/SessionRunner.cpp
+@@ -1174,6 +1174,9 @@ bool SessionRunner::startPadForwarders()
+             return false;
+         }
+
++        for (const QString &path : m_nativeSteamControllers.value(i)) {
++            forwarder->watchSteamController(path);
++        }
+         for (const QString &path : padSources) {
+             forwarder->attach(path);
+         }
+diff --git a/tools/padfwd/couchplay-padfwd.c b/tools/padfwd/couchplay-padfwd.c
+index 5c7fd26..52ea233 100644
+--- a/tools/padfwd/couchplay-padfwd.c
++++ b/tools/padfwd/couchplay-padfwd.c
+@@ -14,7 +14,8 @@
+ //   error <what> ...             failure
+ //   lost <path>                  a source disconnected
+ //   chord                        BTN_START+BTN_SELECT held for 2 s
+-// Stdin commands: "attach <path>", "attach-steam <path> <sysname>", "detach <path>"; EOF exits.
++// Stdin commands: "attach <path>", "attach-steam <path> <sysname>",
++// "watch-steam-controller <path>", "detach <path>"; EOF exits.
+
+ #define _GNU_SOURCE
+ #include <dirent.h>
+@@ -22,6 +23,7 @@
+ #include <fcntl.h>
+ #include <limits.h>
+ #include <linux/input.h>
++#include <linux/hidraw.h>
+ #include <linux/uinput.h>
+ #include <poll.h>
+ #include <signal.h>
+@@ -47,6 +49,7 @@
+
+ struct source {
+     int fd;
++    int hidraw;
+     char path[PATH_MAX];
+     padmap_range abs[ABS_CNT];
+     int has_ff;
+@@ -265,11 +268,14 @@ static void release_all(void)
+ static void close_source(int idx)
+ {
+     struct source *s = &g_sources[idx];
+-    ioctl(s->fd, EVIOCGRAB, 0);
++    int hidraw = s->hidraw;
++    if (!hidraw) {
++        ioctl(s->fd, EVIOCGRAB, 0);
++    }
+     close(s->fd);
+     g_sources[idx] = g_sources[g_nsources - 1];
+     g_nsources--;
+-    if (g_uinput >= 0) {
++    if (!hidraw && g_uinput >= 0) {
+         // A vanished source may have held buttons or deflected sticks; neutral beats stuck
+         release_all();
+     }
+@@ -286,6 +292,51 @@ static int find_source(const char *path)
+     return -1;
+ }
+
++static void watch_steam_controller(const char *path)
++{
++    if (find_source(path) >= 0) {
++        return;
++    }
++    if (g_nsources >= MAX_SOURCES) {
++        say("error watch %s too-many-sources", path);
++        return;
++    }
++
++    int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
++    if (fd < 0) {
++        say("error watch %s %s", path, strerror(errno));
++        return;
++    }
++    struct hidraw_devinfo info;
++    if (ioctl(fd, HIDIOCGRAWINFO, &info) < 0 || info.vendor != 0x28de || info.product != 0x1304) {
++        close(fd);
++        say("error watch %s not-a-steam-controller-puck", path);
++        return;
++    }
++
++    struct source *s = &g_sources[g_nsources++];
++    *s = (struct source){.fd = fd, .hidraw = 1};
++    snprintf(s->path, sizeof(s->path), "%s", path);
++    for (int i = 0; i < MAX_EFFECTS; ++i) {
++        s->ff_map[i] = -1;
++    }
++}
++
++static void handle_steam_controller_report(struct source *s, const unsigned char *report, size_t size)
++{
++    // Steam Controller (2026) Puck input and disconnect reports, as in Linux hid-steam.
++    if ((size == 54 && report[0] == 0x42) || (size == 46 && report[0] == 0x45)) {
++        s->start_held = (report[2] & 0x40) != 0;
++        s->select_held = (report[3] & 0x40) != 0;
++    } else if (size == 2 && report[0] == 0x79 && report[1] == 1) {
++        s->start_held = 0;
++        s->select_held = 0;
++    } else {
++        return;
++    }
++    update_chord();
++}
++
+ // An event minor can be reused between discovery and open(). Verify the input
+ // device associated with the opened descriptor before grabbing it.
+ static int matches_steam_output(int fd, const char *sysname, const char *path)
+@@ -408,6 +459,10 @@ static int pump_source(int idx)
+             close_source(idx);
+             return -1;
+         }
++        if (s->hidraw) {
++            handle_steam_controller_report(s, (const unsigned char *)buf, (size_t)r);
++            continue;
++        }
+         size_t n = (size_t)r / sizeof(buf[0]);
+         padmap_event out[128];
+         int nout = 0;
+@@ -546,6 +601,8 @@ static void handle_command(char *line)
+             *separator = '\0';
+             attach_source(arg, separator + 1);
+         }
++    } else if (strcmp(line, "watch-steam-controller") == 0) {
++        watch_steam_controller(arg);
+     } else if (strcmp(line, "detach") == 0) {
+         detach_source(arg);
+     }
