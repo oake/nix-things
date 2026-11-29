@@ -4,10 +4,22 @@
 }:
 let
   inherit (pkgs) lib kdePackages;
+
+  # Hide Gamescope's host cursor fallback while keeping the nested client's cursor.
+  gamescope = pkgs.gamescope.overrideAttrs (old: {
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace src/Backends/WaylandBackend.cpp \
+        --replace-fail 'if ( bUseHostCursor && m_pDefaultCursorSurface )' \
+          'if ( bUseHostCursor && m_pDefaultCursorSurface && getenv( "COUCHPLAY_HIDE_HOST_CURSOR" ) )
+            wl_pointer_set_cursor( m_pPointer, m_uPointerEnterSerial, nullptr, 0, 0 );
+        else if ( bUseHostCursor && m_pDefaultCursorSurface )'
+    '';
+  });
+
   runtimePath = lib.makeBinPath [
     pkgs.bubblewrap
     pkgs.dbus
-    pkgs.gamescope
+    gamescope
   ];
 in
 pkgs.stdenv.mkDerivation (finalAttrs: {
@@ -62,6 +74,15 @@ pkgs.stdenv.mkDerivation (finalAttrs: {
     substituteInPlace scripts/couchplay-gamemode.sh \
       --replace-fail '--wayland-display "$CP_WAYLAND_DISPLAY"' '--socket "$CP_WAYLAND_DISPLAY"'
     patchShebangs scripts/couchplay-gamemode.sh
+
+    # Enable the Gamescope cursor change only when CouchPlay launches from Plasma.
+    substituteInPlace src/core/GamescopeInstance.cpp \
+      --replace-fail 'QStringList envVars;' \
+        'QStringList envVars;
+
+    if (qEnvironmentVariable("XDG_CURRENT_DESKTOP") == QStringLiteral("KDE")) {
+        envVars << QStringLiteral("COUCHPLAY_HIDE_HOST_CURSOR=1");
+    }'
   '';
 
   qtWrapperArgs = [
