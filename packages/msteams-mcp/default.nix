@@ -6,6 +6,7 @@ let
   inherit (pkgs)
     buildNpmPackage
     fetchFromGitHub
+    fetchNpmDeps
     lib
     ;
 in
@@ -20,7 +21,12 @@ buildNpmPackage (finalAttrs: {
     hash = "sha256-fQ+ofEAmMScSYlYbuN1X4dgDmvWTNWyLK06e2cO8H6w=";
   };
 
-  npmDepsHash = "sha256-f/VZrW8I/mFUCTjalkgRiwlHjot3UvWBRIPjgFEn/C0=";
+  # The browser patch does not affect the lockfile.
+  npmDeps = fetchNpmDeps {
+    inherit (finalAttrs) src;
+    name = "${finalAttrs.pname}-${finalAttrs.version}-npm-deps";
+    hash = "sha256-f/VZrW8I/mFUCTjalkgRiwlHjot3UvWBRIPjgFEn/C0=";
+  };
 
   patches = [ ./browser-executable.patch ];
 
