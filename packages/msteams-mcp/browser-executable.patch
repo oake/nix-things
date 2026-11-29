@@ -1,11 +1,11 @@
 --- a/src/browser/context.ts
 +++ b/src/browser/context.ts
-@@ -194,7 +194,11 @@
+@@ -130,7 +130,11 @@
      };
      const context = isFirefox
-       ? await firefox.launchPersistentContext(FIREFOX_PROFILE_DIR, options)
--      : await chromium.launchPersistentContext(BROWSER_PROFILE_DIR, { ...options, channel: browser });
-+      : await chromium.launchPersistentContext(BROWSER_PROFILE_DIR, {
+       ? await firefox.launchPersistentContext(profileDir, options)
+-      : await chromium.launchPersistentContext(profileDir, { ...options, channel: browser });
++      : await chromium.launchPersistentContext(profileDir, {
 +        ...options,
 +        channel: browser,
 +        executablePath: process.env.TEAMS_BROWSER_EXECUTABLE,
