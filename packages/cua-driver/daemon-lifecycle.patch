@@ -49,7 +49,7 @@
      let already_running = crate::serve::is_daemon_listening(&socket_path);
      if already_running && !grants.is_empty() {
 -        if let Some(on_startup) = on_startup.take() {
--            on_startup(McpDaemonStartup::AlreadyRunning, false);
+-            on_startup(McpDaemonStartup::AlreadyRunning, false, "none");
 -        }
 -        anyhow::bail!(
 -            "--grant configures a newly launched runtime and cannot modify the daemon already listening on {socket_path}; restart it with the same --grant option"
@@ -88,7 +88,7 @@
 +        })();
 +        if let Err(error) = validation {
 +            if let Some(on_startup) = on_startup.take() {
-+                on_startup(McpDaemonStartup::AlreadyRunning, false);
++                on_startup(McpDaemonStartup::AlreadyRunning, false, "none");
 +            }
 +            return Err(error);
 +        }
@@ -150,10 +150,10 @@
  
 --- a/libs/cua-driver/rust/crates/cua-driver/src/serve.rs
 +++ b/libs/cua-driver/rust/crates/cua-driver/src/serve.rs
-@@ -31,6 +31,38 @@
-     is_daemon_listening, send_request, socket_path_for_namespace, DaemonRequest, DaemonResponse,
-     ToolObservationOrigin,
+@@ -34,6 +34,38 @@
  };
+ use cua_driver_core::daemon::{probe_presence, DaemonPresence, ToolGate};
+ use cua_driver_core::paths::AppPaths;
 +
 +#[cfg(unix)]
 +struct McpDaemonLifetime {
