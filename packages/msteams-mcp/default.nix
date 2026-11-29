@@ -12,20 +12,20 @@ let
 in
 buildNpmPackage (finalAttrs: {
   inherit pname;
-  version = "0.32.0";
+  version = "0.32.1";
 
   src = fetchFromGitHub {
     owner = "m0nkmaster";
     repo = "msteams-mcp";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-fQ+ofEAmMScSYlYbuN1X4dgDmvWTNWyLK06e2cO8H6w=";
+    hash = "sha256-NHbq3Aldwhr5fbS1FmOXijIyrYbNVOfk6X9vjJxIvL4=";
   };
 
   # The browser patch does not affect the lockfile.
   npmDeps = fetchNpmDeps {
     inherit (finalAttrs) src;
     name = "${finalAttrs.pname}-${finalAttrs.version}-npm-deps";
-    hash = "sha256-f/VZrW8I/mFUCTjalkgRiwlHjot3UvWBRIPjgFEn/C0=";
+    hash = "sha256-mOpXmhBkVzhG6yMB2qmbP5bRVIRpd+oJROM/JUlgcek=";
   };
 
   patches = [ ./browser-executable.patch ];
