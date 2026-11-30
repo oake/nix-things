@@ -19,7 +19,7 @@ let
     udev
     lib
     ;
-  version = "4.1.105";
+  version = "4.1.117";
 
   buildInputs = [
     glib
@@ -36,7 +36,7 @@ stdenv.mkDerivation {
 
   src = fetchurl {
     url = "https://image.easyeda.com/files/easyeda-pro-linux-x64-${version}.zip";
-    sha256 = "sha256-bVvSn5fd3Gk/OgGcJwll3smmy5a3xgXH172AfzTc5kw=";
+    sha256 = "sha256-GXWm//KdXPpU9Pn7uHjcpkqs+hb5lGcMft2AZw5mWrI=";
   };
 
   nativeBuildInputs = [
