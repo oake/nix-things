@@ -53,7 +53,12 @@ in
         };
 
         codex = agent cfg.agents.codex mutable;
-        claude-code = agent cfg.agents.claude-code mutable;
+        claude-code = agent cfg.agents.claude-code (
+          mutable
+          // {
+            settings.attribution = false;
+          }
+        );
         grok-build = agent cfg.agents.grok-build (
           mutable
           // {
