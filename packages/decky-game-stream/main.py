@@ -62,6 +62,13 @@ class Plugin:
         systemctl("start" if enabled else "stop", TARGET)
         return await self.get_state()
 
+    async def toggle_streaming(self) -> dict:
+        enabled = not (await self.get_state())["streaming"]
+        state = await self.set_streaming(enabled)
+        if state["streaming"] != enabled:
+            raise RuntimeError("Could not toggle the game stream")
+        return state
+
     async def set_settings(self, resolution: str, fps: int) -> dict:
         if resolution in RESOLUTIONS and fps in FRAMERATES:
             save_settings(resolution, fps)
