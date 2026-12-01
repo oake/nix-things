@@ -113,7 +113,7 @@ let
 in
 {
   options.jovian.game-stream = {
-    enable = lib.mkEnableOption "streaming the gamescope session, toggled from the decky-game-stream Quick Access plugin";
+    enable = lib.mkEnableOption "streaming the gamescope session, toggled from Quick Access or with Guide + View in place of the screen reader";
 
     rtmpPort = port "RTMP port, serving rtmp://host:port/live." 1935;
     hlsPort = port "HLS port, serving a web player at http://host:port/live/ (about 1s+ of delay)." 8888;
@@ -146,6 +146,18 @@ in
       ];
       # setcap wrapper for gsr-kms-server, needed for kms screen capture
       programs.gpu-screen-recorder.enable = true;
+
+      # SteamOS Manager still starts and stops this unit when Guide + View fires.
+      # Keep the unit available for those calls without launching Orca.
+      services.orca.enable = false;
+      systemd.user.services.orca = {
+        description = "Screen reader placeholder for the game stream shortcut";
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${lib.getExe' pkgs.coreutils "true"}";
+        };
+      };
 
       # started and stopped by the decky plugin
       systemd.user.targets.game-stream = {

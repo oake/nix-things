@@ -23,6 +23,7 @@ type Settings = Pick<State, "resolution" | "fps">;
 
 const getState = callable<[], State>("get_state");
 const setStreaming = callable<[enabled: boolean], State>("set_streaming");
+const toggleStreaming = callable<[], State>("toggle_streaming");
 const setSettings = callable<[resolution: Resolution, fps: Framerate], State>("set_settings");
 
 // slider notches, low to high
@@ -110,54 +111,62 @@ function syncBadge() {
   }
 }
 
-// Steam's "Screen Reader Enable" controller action (… + View, and Steam + View) as the stream toggle. Steam runs
-// that action natively, so the plugin can't see the chord itself, only the screen reader setting flipping on.
-// The action only ever enables, so the setting is reset right away to re-arm the trigger for the next press.
+// Steam handles Guide + View natively. Read the resulting setting and use the same
+// setter as Steam's Accessibility panel to re-arm the chord.
 const SCREEN_READER = "accessibility_screen_reader_enabled";
+const TOAST_MS = 2000;
 interface ClientSettingsStore {
   clientSettings: Record<string, unknown>;
-  GetClientSetting: unknown;
+  GetClientSetting(name: string): [unknown, (value: boolean) => Promise<unknown>];
 }
-// found by shape rather than by Steam's minified export names, which change between updates; looked up lazily
-// (and retried) in case Steam's modules aren't all loaded when the plugin starts
 let clientSettingsStore: ClientSettingsStore | undefined;
-let setClientSetting: ((name: string, value: unknown) => Promise<unknown>) | undefined;
 let lastLookup = 0;
-function findClientSettings() {
-  // scanning Steam's modules isn't free; if a Steam update ever breaks the lookup, don't redo it every tick
-  if (Date.now() - lastLookup < 5000) return;
-  lastLookup = Date.now();
-  clientSettingsStore ??= findModuleExport(
-    (e) => e && typeof e === "object" && "clientSettings" in e && typeof e.GetClientSetting === "function",
-  );
-  setClientSetting ??= findModuleExport(
-    (e) => typeof e === "function" && e.toString().includes("SteamClient.Settings.SetSetting"),
-  );
-}
+let chordArmed = false;
+let resettingReader = false;
 
-const CHORD_COOLDOWN_MS = 1500;
-const TOAST_MS = 2000;
-let lastChord = 0;
+async function watchChord() {
+  if (!clientSettingsStore) {
+    if (Date.now() - lastLookup < 5000) return;
+    lastLookup = Date.now();
+    clientSettingsStore = findModuleExport(
+      (e) => e && typeof e === "object" && "clientSettings" in e && typeof e.GetClientSetting === "function",
+    );
+    if (!clientSettingsStore) return;
+  }
 
-function watchChord() {
-  if (!clientSettingsStore || !setClientSetting) findClientSettings();
-  if (clientSettingsStore?.clientSettings[SCREEN_READER] !== true || !setClientSetting) return;
-  setClientSetting(SCREEN_READER, false);
-  const now = Date.now();
-  if (now - lastChord < CHORD_COOLDOWN_MS) return;
-  lastChord = now;
-  toggleFromChord();
+  const [enabled, setEnabled] = clientSettingsStore.GetClientSetting(SCREEN_READER);
+  if (enabled !== true) {
+    chordArmed = true;
+    return;
+  }
+
+  if (chordArmed) {
+    chordArmed = false;
+    void toggleFromChord();
+  }
+
+  if (resettingReader) return;
+  resettingReader = true;
+  try {
+    await setEnabled(false);
+  } catch (error) {
+    console.error("game-stream: reset shortcut", error);
+  } finally {
+    resettingReader = false;
+  }
 }
 
 async function toggleFromChord() {
-  const wanted = !state.streaming;
-  const next = await setStreaming(wanted);
-  update(next);
-  const resolution = RESOLUTIONS.find((r) => r.value === next.resolution)?.label ?? next.resolution;
-  // Steam's popup toast: title is the small header next to the icon, body the main line
-  const message =
-    next.streaming !== wanted ? "Stream toggle failed" : wanted ? `Stream started · ${resolution} · ${next.fps} FPS` : "Stream stopped";
-  // short, and gone from the Notifications list once shown (expiration removes it from the tray)
+  let message = "Stream toggle failed";
+  try {
+    const next = await toggleStreaming();
+    update(next);
+    const resolution = RESOLUTIONS.find((r) => r.value === next.resolution)?.label ?? next.resolution;
+    message = next.streaming ? `Stream started · ${resolution} · ${next.fps} FPS` : "Stream stopped";
+  } catch (error) {
+    console.error("game-stream: toggle", error);
+    void refresh();
+  }
   toaster.toast({ title: "Game Stream", body: message, icon: <Icon />, duration: TOAST_MS, expiration: TOAST_MS });
 }
 
@@ -273,6 +282,7 @@ function Content() {
 }
 
 export default definePlugin(() => {
+  chordArmed = false;
   refresh();
   const timer = setInterval(refresh, 2000);
   // quick, so the badge is there as soon as a header (re)appears, e.g. when opening Quick Access
