@@ -4,7 +4,7 @@
 }:
 let
   inherit (pkgs) lib;
-  version = "1.14.4";
+  version = "1.15.0";
   propofol = pkgs.fetchFromGitHub {
     owner = "kageroumado";
     repo = "propofol";
@@ -18,7 +18,7 @@ pkgs.stdenv.mkDerivation {
     owner = "kageroumado";
     repo = "adrafinil";
     tag = "v${version}";
-    hash = "sha256-Ce8YZVLY5XSeCVvGMRiIo3AdFoB6FibCuAgu9cQwRjU=";
+    hash = "sha256-6snqFwOYwZRK+36gWCzg4ypLjniBUL+jchVQK2TRXbE=";
   };
 
   patches = [

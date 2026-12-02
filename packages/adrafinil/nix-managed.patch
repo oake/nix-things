@@ -192,7 +192,7 @@ index c1e1bb7..c60f82d 100644
 diff --git a/Adrafinil/App/SilentUpdates.swift b/Adrafinil/App/SilentUpdates.swift
 --- a/Adrafinil/App/SilentUpdates.swift
 +++ b/Adrafinil/App/SilentUpdates.swift
-@@ -1,274 +1,27 @@
+@@ -1,278 +1,27 @@
 -import AdrafinilShared
 -import AppKit
  import Foundation
@@ -461,9 +461,13 @@ diff --git a/Adrafinil/App/SilentUpdates.swift b/Adrafinil/App/SilentUpdates.swi
 -    ///
 -    /// An unreachable daemon answers "no". The app cannot tell whether anything is being kept awake,
 -    /// and an update is never so urgent that it is worth guessing.
+-    ///
+-    /// The power-adapter hold alone doesn't count: no agent is working under it, the daemon restores
+-    /// it from its state file across the restart, and counting it would hold every update back for as
+-    /// long as the Mac stays plugged in.
 -    private static func nothingIsBeingKeptAwake() async -> Bool {
 -        guard let status = try? await DaemonClient.shared.fetchStatus() else { return false }
--        return !status.isBlocking && status.assertions.isEmpty
+-        return !PowerAdapterHold.holdsAgentWork(status.assertions)
 -    }
 -
 -    #if DEBUG
@@ -1468,12 +1472,12 @@ index 6eaf6d8..043a807 100644
  
      /// Background-shell hook state for `agent` (mirrors `installState`). `.notInstalled` when the
 diff --git a/AdrafinilShared/Sources/AdrafinilShared/Models/AdrafinilSettings.swift b/AdrafinilShared/Sources/AdrafinilShared/Models/AdrafinilSettings.swift
-index 19ac010..870c565 100644
+index 1b1a43d..dcb0311 100644
 --- a/AdrafinilShared/Sources/AdrafinilShared/Models/AdrafinilSettings.swift
 +++ b/AdrafinilShared/Sources/AdrafinilShared/Models/AdrafinilSettings.swift
-@@ -79,14 +79,14 @@ public struct AdrafinilSettings: Codable, Sendable, Equatable {
-     /// separately-installed, default-OFF opt-in. Claude Code only for now (see `BackgroundBashHold`).
-     public var keepAwakeForBackgroundBash: Bool = false
+@@ -84,14 +84,14 @@ public struct AdrafinilSettings: Codable, Sendable, Equatable {
+     /// See `PowerAdapterHold`.
+     public var keepAwakeOnPowerAdapter: Bool = false
  
 -    public var launchAtLogin: Bool = true
 +    public var launchAtLogin: Bool = false
@@ -1488,10 +1492,10 @@ index 19ac010..870c565 100644
  
      public init() {}
  
-@@ -163,9 +163,9 @@ public struct AdrafinilSettings: Codable, Sendable, Equatable {
-         self.agentHoldsEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .agentHoldsEnabled)) ?? d.agentHoldsEnabled
+@@ -170,9 +170,9 @@ public struct AdrafinilSettings: Codable, Sendable, Equatable {
          self.manualHoldMaxHours = (try? c.decodeIfPresent(Double.self, forKey: .manualHoldMaxHours)) ?? d.manualHoldMaxHours
          self.keepAwakeForBackgroundBash = (try? c.decodeIfPresent(Bool.self, forKey: .keepAwakeForBackgroundBash)) ?? d.keepAwakeForBackgroundBash
+         self.keepAwakeOnPowerAdapter = (try? c.decodeIfPresent(Bool.self, forKey: .keepAwakeOnPowerAdapter)) ?? d.keepAwakeOnPowerAdapter
 -        self.launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? d.launchAtLogin
 +        self.launchAtLogin = false
          self.showInMenuBar = (try? c.decodeIfPresent(Bool.self, forKey: .showInMenuBar)) ?? d.showInMenuBar
