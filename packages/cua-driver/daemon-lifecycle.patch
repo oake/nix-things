@@ -19,7 +19,7 @@
 @@ -1647,6 +1649,7 @@
      state: &crate::history_runtime::DaemonLaunchState,
      experimental_history: bool,
-     _allow_managed_restart: bool,
+     allow_managed_restart: bool,
 +    mcp_lifetime: bool,
  ) -> Result<(), LaunchDaemonError> {
      use std::process::{Command as Cmd, Stdio};
@@ -105,7 +105,7 @@
 -                 auto-launching the installed {app_name}.app daemon \
 -                 and proxying MCP requests through it.",
 -                crate::bundle::cli_name()
-+                "{}: launching {} for macOS permissions; daemon exits when its last MCP client disconnects.",
++                "{}: launching {} for macOS permissions.",
 +                crate::bundle::cli_name(),
 +                crate::bundle::app_bundle_path()
              );
