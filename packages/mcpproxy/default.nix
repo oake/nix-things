@@ -9,12 +9,12 @@ let
     buildGoModule
     buildNpmPackage
     ;
-  version = "0-unstable-2026-11-18";
+  version = "0-unstable-2026-12-04";
   src = fetchFromGitHub {
     owner = "slopster67";
     repo = "mcpproxy-go";
-    rev = "1409c0890fcfa22b72de51d2ae0b3df9fc9a7535";
-    hash = "sha256-O2tyz7lIAe40wqYF+9ifA4PnOZNgh57ykEgqRryQdpA=";
+    rev = "78ee859f2362ec05de597394e21a15df5ada44aa";
+    hash = "sha256-25ABo/oC5UWnzBMDVvWwJU14zPjjYcPBZCtWh96S/nE=";
   };
   frontend = buildNpmPackage {
     pname = "${pname}-frontend";
