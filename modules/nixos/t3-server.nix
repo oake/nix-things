@@ -19,7 +19,7 @@ let
     T3CODE_CLERK_CLI_OAUTH_CLIENT_ID = cfg.connect.clerkOauthClientId;
   };
   package = pkgs.symlinkJoin {
-    name = "t3-server-configured";
+    name = "t3-server-wrapped";
     paths = [ cfg.package ];
     nativeBuildInputs = [ pkgs.makeWrapper ];
     meta.mainProgram = "t3";
@@ -27,7 +27,13 @@ let
       wrapProgram "$out/bin/t3" \
         --set T3CODE_CLOUDFLARED_PATH ${lib.getExe pkgs.cloudflared} \
         ${lib.escapeShellArgs (
-          lib.concatLists (lib.mapAttrsToList (name: value: [ "--set-default" name value ]) connectDefaults)
+          lib.concatLists (
+            lib.mapAttrsToList (name: value: [
+              "--set-default"
+              name
+              value
+            ]) connectDefaults
+          )
         )}
     '';
   };
