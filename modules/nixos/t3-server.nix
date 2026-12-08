@@ -13,11 +13,55 @@ let
     types
     ;
   defaultUser = "t3-server";
+  connectDefaults = lib.filterAttrs (_: value: value != null) {
+    T3CODE_RELAY_URL = cfg.connect.relayUrl;
+    T3CODE_CLERK_PUBLISHABLE_KEY = cfg.connect.clerkPublishableKey;
+    T3CODE_CLERK_CLI_OAUTH_CLIENT_ID = cfg.connect.clerkOauthClientId;
+  };
+  package = pkgs.symlinkJoin {
+    name = "t3-server-wrapped";
+    paths = [ cfg.package ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    meta.mainProgram = "t3";
+    postBuild = ''
+      wrapProgram "$out/bin/t3" \
+        --set T3CODE_CLOUDFLARED_PATH ${lib.getExe pkgs.cloudflared} \
+        ${lib.escapeShellArgs (
+          lib.concatLists (
+            lib.mapAttrsToList (name: value: [
+              "--set-default"
+              name
+              value
+            ]) connectDefaults
+          )
+        )}
+    '';
+  };
 in
 {
   options.services.t3-server = {
     enable = mkEnableOption "the T3 Code server (`t3 serve`)";
     package = lib.mkPackageOption pkgs "t3-server" { };
+
+    connect = {
+      relayUrl = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "Default T3 Connect relay URL for the CLI and service. Null leaves upstream defaults in effect.";
+      };
+
+      clerkPublishableKey = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "Default Clerk publishable key for T3 Connect.";
+      };
+
+      clerkOauthClientId = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "Default public Clerk OAuth client ID for T3 Connect CLI sign-in.";
+      };
+    };
 
     user = mkOption {
       type = types.str;
@@ -125,7 +169,7 @@ in
       groups.${defaultUser} = { };
     };
 
-    environment.systemPackages = [ cfg.package ];
+    environment.systemPackages = [ package ];
 
     networking.firewall.allowedTCPPorts = lib.optional cfg.openFirewall cfg.port;
 
@@ -156,7 +200,7 @@ in
       serviceConfig = {
         User = cfg.user;
         Group = cfg.group;
-        ExecStart = "${lib.getExe cfg.package} serve";
+        ExecStart = "${lib.getExe package} serve";
         # systemd's ~ is the home of User=
         WorkingDirectory = if cfg.workingDirectory != null then cfg.workingDirectory else "~";
         Restart = "on-failure";
