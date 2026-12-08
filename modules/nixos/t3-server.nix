@@ -43,25 +43,7 @@ in
     enable = mkEnableOption "the T3 Code server (`t3 serve`)";
     package = lib.mkPackageOption pkgs "t3-server" { };
 
-    connect = {
-      relayUrl = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        description = "Default T3 Connect relay URL for the CLI and service. Null leaves upstream defaults in effect.";
-      };
-
-      clerkPublishableKey = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        description = "Default Clerk publishable key for T3 Connect.";
-      };
-
-      clerkOauthClientId = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        description = "Default public Clerk OAuth client ID for T3 Connect CLI sign-in.";
-      };
-    };
+    connect = import ../common/t3-code/connect-options.nix { inherit lib; };
 
     user = mkOption {
       type = types.str;
