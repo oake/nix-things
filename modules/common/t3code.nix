@@ -9,7 +9,7 @@ let
   cfg = config.programs.t3code;
   server = cfg.server;
   settings = lib.filterAttrs (_: value: value != null) {
-    T3CODE_BROWSER_EXECUTABLE = server.browserExecutable;
+    T3CODE_BROWSER_EXECUTABLE = cfg.browserExecutable;
     T3CODE_RELAY_URL = cfg.connect.relayUrl;
     T3CODE_CLERK_PUBLISHABLE_KEY = cfg.connect.clerkPublishableKey;
     T3CODE_CLERK_CLI_OAUTH_CLIENT_ID = cfg.connect.clerkOauthClientId;
@@ -56,6 +56,15 @@ in
 {
   options.programs.t3code = {
     enable = lib.mkEnableOption "T3 Code desktop";
+    browserExecutable = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = lib.literalExpression "lib.getExe pkgs.chromium";
+      description = ''
+        Chromium-based browser for previews and agent browser use
+        (`T3CODE_BROWSER_EXECUTABLE`). Null uses upstream browser discovery.
+      '';
+    };
 
     connect = {
       relayUrl = mkOption {
@@ -77,16 +86,6 @@ in
       };
     };
     server = {
-      browserExecutable = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        example = lib.literalExpression "lib.getExe pkgs.chromium";
-        description = ''
-          Chromium-based browser for previews and agent browser use
-          (`T3CODE_BROWSER_EXECUTABLE`). Null uses upstream browser discovery.
-        '';
-      };
-
       enable = lib.mkEnableOption "the T3 Code server";
       package = mkOption {
         type = types.package;
