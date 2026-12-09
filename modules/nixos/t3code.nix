@@ -1,14 +1,12 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 let
   cfg = config.programs.t3code.server;
   inherit (lib) mkOption types mkIf;
   defaultUser = "t3-server";
-  server = import ../common/t3code/server.nix { inherit config lib pkgs; };
 in
 {
   options.programs.t3code.server = {
@@ -54,11 +52,11 @@ in
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
 
-      inherit (server) path environment;
+      inherit (cfg) path environment;
       serviceConfig = {
         User = cfg.user;
         Group = cfg.group;
-        ExecStart = "${lib.getExe server.package} serve";
+        ExecStart = "${lib.getExe cfg.finalPackage} serve";
         # systemd's ~ is the home of User=
         WorkingDirectory = if cfg.workingDirectory != null then cfg.workingDirectory else "~";
         Restart = "on-failure";

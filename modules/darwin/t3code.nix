@@ -1,12 +1,10 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 let
   cfg = config.programs.t3code.server;
-  server = import ../common/t3code/server.nix { inherit config lib pkgs; };
   home = config.users.users.${cfg.user}.home or "/Users/${cfg.user}";
 in
 {
@@ -21,12 +19,12 @@ in
     launchd.daemons.t3-server = {
       environment = {
         HOME = home;
-        PATH = lib.makeBinPath server.path + ":/usr/bin:/bin:/usr/sbin:/sbin";
+        PATH = lib.makeBinPath cfg.path + ":/usr/bin:/bin:/usr/sbin:/sbin";
       }
-      // server.environment;
+      // cfg.environment;
       serviceConfig = {
         ProgramArguments = [
-          (lib.getExe server.package)
+          (lib.getExe cfg.finalPackage)
           "serve"
         ];
         UserName = cfg.user;
