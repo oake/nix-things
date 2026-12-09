@@ -10,7 +10,6 @@ let
   server = cfg.server;
   settings = lib.filterAttrs (_: value: value != null) {
     T3CODE_BROWSER_EXECUTABLE = cfg.browserExecutable;
-    T3CODE_CLOUDFLARED_PATH = cfg.cloudflaredPath;
     T3CODE_RELAY_URL = cfg.connect.relayUrl;
     T3CODE_CLERK_PUBLISHABLE_KEY = cfg.connect.clerkPublishableKey;
     T3CODE_CLERK_CLI_OAUTH_CLIENT_ID = cfg.connect.clerkOauthClientId;
@@ -67,11 +66,6 @@ in
       '';
     };
 
-    cloudflaredPath = mkOption {
-      type = types.nullOr types.str;
-      default = null;
-      description = "Cloudflared executable. Null uses the packaged cloudflared.";
-    };
     connect = {
       relayUrl = mkOption {
         type = types.nullOr types.str;

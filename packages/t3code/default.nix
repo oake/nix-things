@@ -43,7 +43,7 @@ stdenv.mkDerivation (
     # checks this variable before any bundled location, and the desktop app's
     # server child inherits it.
     wrapperArgs = [
-      "--set-default"
+      "--set"
       "T3CODE_CLOUDFLARED_PATH"
       (lib.getExe cloudflared)
     ]
