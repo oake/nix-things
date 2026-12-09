@@ -13,11 +13,11 @@ let
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
   inherit pname;
-  version = "3.6.1";
+  version = "3.7.0";
 
   src = fetchurl {
     url = "https://github.com/anomalyco/hex/releases/download/v${finalAttrs.version}/hex-${finalAttrs.version}-macos-arm64.zip";
-    hash = "sha256-rcnXfFhM/ovX5YmLmRZAoQURYNBVnW08t3bvVbDdQzE=";
+    hash = "sha256-jR+lrQFVa86BuZHvNdhz6QqmYahMd1k1h0dkObjx26I=";
   };
 
   nativeBuildInputs = [
