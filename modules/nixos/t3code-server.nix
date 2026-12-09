@@ -5,7 +5,7 @@
   ...
 }:
 let
-  cfg = config.services.t3-server;
+  cfg = config.services.t3code-server;
   inherit (lib)
     mkEnableOption
     mkOption
@@ -18,32 +18,35 @@ let
     T3CODE_CLERK_PUBLISHABLE_KEY = cfg.connect.clerkPublishableKey;
     T3CODE_CLERK_CLI_OAUTH_CLIENT_ID = cfg.connect.clerkOauthClientId;
   };
-  package = pkgs.symlinkJoin {
-    name = "t3-server-wrapped";
-    paths = [ cfg.package ];
-    nativeBuildInputs = [ pkgs.makeWrapper ];
-    meta.mainProgram = "t3";
-    postBuild = ''
-      wrapProgram "$out/bin/t3" \
-        --set T3CODE_CLOUDFLARED_PATH ${lib.getExe pkgs.cloudflared} \
-        ${lib.escapeShellArgs (
-          lib.concatLists (
-            lib.mapAttrsToList (name: value: [
-              "--set-default"
-              name
-              value
-            ]) connectDefaults
-          )
-        )}
-    '';
-  };
+  package =
+    if connectDefaults == { } then
+      cfg.package
+    else
+      pkgs.symlinkJoin {
+        name = "t3code-server-wrapped";
+        paths = [ cfg.package ];
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        meta.mainProgram = "t3";
+        postBuild = ''
+          wrapProgram "$out/bin/t3" \
+            ${lib.escapeShellArgs (
+              lib.concatLists (
+                lib.mapAttrsToList (name: value: [
+                  "--set-default"
+                  name
+                  value
+                ]) connectDefaults
+              )
+            )}
+        '';
+      };
 in
 {
-  options.services.t3-server = {
+  options.services.t3code-server = {
     enable = mkEnableOption "the T3 Code server (`t3 serve`)";
-    package = lib.mkPackageOption pkgs "t3-server" { };
+    package = lib.mkPackageOption pkgs "t3code-server" { };
 
-    connect = import ../common/t3-code/connect-options.nix { inherit lib; };
+    connect = import ../common/t3code/connect-options.nix { inherit lib; };
 
     user = mkOption {
       type = types.str;

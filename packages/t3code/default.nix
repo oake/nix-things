@@ -43,22 +43,23 @@ stdenv.mkDerivation (
     # builds in its electron-builder pipeline, not in `build:desktop`. The server
     # checks this variable before any bundled location, and the desktop app's
     # server child inherits it.
-    wrapperArgs =
-      lib.optionals desktop [
-        "--set"
-        "T3CODE_CLOUDFLARED_PATH"
-        (lib.getExe cloudflared)
-        "--set-default"
-        "T3CODE_TELEMETRY_ENABLED"
-        (lib.boolToString enableTelemetry)
-      ]
-      ++ lib.optionals enableResourceMonitor [
-        "--set-default"
-        "T3CODE_RESOURCE_MONITOR_PATH"
-        (lib.getExe finalAttrs.passthru.resourceMonitor)
-      ];
+    wrapperArgs = [
+      "--set"
+      "T3CODE_CLOUDFLARED_PATH"
+      (if desktop then "${serverDir}/cloudflared" else lib.getExe cloudflared)
+    ]
+    ++ lib.optionals desktop [
+      "--set-default"
+      "T3CODE_TELEMETRY_ENABLED"
+      (lib.boolToString enableTelemetry)
+    ]
+    ++ lib.optionals enableResourceMonitor [
+      "--set-default"
+      "T3CODE_RESOURCE_MONITOR_PATH"
+      (lib.getExe finalAttrs.passthru.resourceMonitor)
+    ];
 
-    serverDir = "${finalAttrs.passthru.headless}/libexec/t3-server/apps/server";
+    serverDir = "${finalAttrs.passthru.headless}/libexec/t3code-server/apps/server";
     appName = "T3 Code (Beta)";
     electron = electron_44;
     # Upstream package.json requires Node.js 26; the nixpkgs default is still 24.
@@ -220,6 +221,7 @@ stdenv.mkDerivation (
         else
           ''
             mkdir "$dest/apps/server"
+            ln -s ${lib.getExe cloudflared} "$dest/apps/server/cloudflared"
             cp -r --no-preserve=mode apps/server/{package.json,dist} "$dest/apps/server/"
           ''
       }
@@ -347,7 +349,7 @@ stdenv.mkDerivation (
     // lib.optionalAttrs desktop {
       headless = pkgs.t3code.override {
         inherit connect enableResourceMonitor;
-        pname = "t3-server";
+        pname = "t3code-server";
         desktop = false;
       };
     };
