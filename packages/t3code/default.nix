@@ -46,7 +46,7 @@ stdenv.mkDerivation (
     wrapperArgs = [
       "--set"
       "T3CODE_CLOUDFLARED_PATH"
-      (if desktop then "${serverDir}/cloudflared" else lib.getExe cloudflared)
+      (lib.getExe cloudflared)
     ]
     ++ lib.optionals desktop [
       "--set-default"
@@ -221,7 +221,6 @@ stdenv.mkDerivation (
         else
           ''
             mkdir "$dest/apps/server"
-            ln -s ${lib.getExe cloudflared} "$dest/apps/server/cloudflared"
             cp -r --no-preserve=mode apps/server/{package.json,dist} "$dest/apps/server/"
           ''
       }
