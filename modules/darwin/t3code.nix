@@ -24,7 +24,7 @@ in
       // cfg.environment;
       serviceConfig = {
         ProgramArguments = [
-          (lib.getExe cfg.finalPackage)
+          (lib.getExe cfg.package)
           "serve"
         ];
         UserName = cfg.user;

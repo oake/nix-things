@@ -56,7 +56,7 @@ in
       serviceConfig = {
         User = cfg.user;
         Group = cfg.group;
-        ExecStart = "${lib.getExe cfg.finalPackage} serve";
+        ExecStart = "${lib.getExe cfg.package} serve";
         # systemd's ~ is the home of User=
         WorkingDirectory = if cfg.workingDirectory != null then cfg.workingDirectory else "~";
         Restart = "on-failure";
