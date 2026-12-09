@@ -46,7 +46,7 @@ in
       default = null;
       description = "Absolute log directory; null uses nixbot-failures in the user's configured home.";
     };
-    t3Package = lib.mkPackageOption pkgs "t3code-server" { };
+    t3Package = lib.mkPackageOption pkgs "t3code-headless" { };
     t3BaseDir = mkOption {
       type = types.nullOr types.str;
       default = null;

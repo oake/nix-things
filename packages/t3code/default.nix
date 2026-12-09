@@ -59,7 +59,7 @@ stdenv.mkDerivation (
       (lib.getExe finalAttrs.passthru.resourceMonitor)
     ];
 
-    serverDir = "${finalAttrs.passthru.headless}/libexec/t3code-server/apps/server";
+    serverDir = "${finalAttrs.passthru.headless}/libexec/t3code-headless/apps/server";
     appName = "T3 Code (Beta)";
     electron = electron_44;
     # Upstream package.json requires Node.js 26; the nixpkgs default is still 24.
@@ -349,7 +349,7 @@ stdenv.mkDerivation (
     // lib.optionalAttrs desktop {
       headless = pkgs.t3code.override {
         inherit connect enableResourceMonitor;
-        pname = "t3code-server";
+        pname = "t3code-headless";
         desktop = false;
       };
     };

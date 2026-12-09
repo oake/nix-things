@@ -5,7 +5,7 @@
   ...
 }:
 let
-  cfg = config.services.t3code-server;
+  cfg = config.services.t3code-headless;
   inherit (lib)
     mkEnableOption
     mkOption
@@ -23,7 +23,7 @@ let
       cfg.package
     else
       pkgs.symlinkJoin {
-        name = "t3code-server-wrapped";
+        name = "t3code-headless-wrapped";
         paths = [ cfg.package ];
         nativeBuildInputs = [ pkgs.makeWrapper ];
         meta.mainProgram = "t3";
@@ -42,9 +42,9 @@ let
       };
 in
 {
-  options.services.t3code-server = {
+  options.services.t3code-headless = {
     enable = mkEnableOption "the T3 Code server (`t3 serve`)";
-    package = lib.mkPackageOption pkgs "t3code-server" { };
+    package = lib.mkPackageOption pkgs "t3code-headless" { };
 
     connect = import ../common/t3code/connect-options.nix { inherit lib; };
 
