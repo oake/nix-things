@@ -64,8 +64,8 @@ in
     enable = lib.mkEnableOption "T3 Code desktop";
     browserExecutable = mkOption {
       type = types.nullOr types.str;
-      default = null;
-      example = lib.literalExpression "lib.getExe pkgs.chromium";
+      default = if pkgs.stdenv.hostPlatform.isLinux then lib.getExe pkgs.chromium else null;
+      defaultText = lib.literalExpression "if pkgs.stdenv.hostPlatform.isLinux then lib.getExe pkgs.chromium else null";
       description = ''
         Chromium-based browser for previews and agent browser use
         (`T3CODE_BROWSER_EXECUTABLE`). Null uses upstream browser discovery.
@@ -75,19 +75,19 @@ in
     connect = {
       relayUrl = mkOption {
         type = types.nullOr types.str;
-        default = null;
+        default = "https://t3.mrrp.win";
         description = "T3 Connect relay URL.";
       };
 
       clerkPublishableKey = mkOption {
         type = types.nullOr types.str;
-        default = null;
+        default = "pk_live_Y2xlcmsudDMubXJycC53aW4k";
         description = "Default Clerk publishable key for T3 Connect.";
       };
 
       clerkOauthClientId = mkOption {
         type = types.nullOr types.str;
-        default = null;
+        default = "yxBREiOYO8Ip5Ev5";
         description = "Default public Clerk OAuth client ID for T3 Connect CLI sign-in.";
       };
     };
@@ -119,7 +119,7 @@ in
 
       lan = mkOption {
         type = types.bool;
-        default = false;
+        default = true;
         description = ''
           Accept connections from private networks, not only this machine
           (`T3CODE_LAN`). Needed when a reverse proxy on another host forwards
