@@ -8,35 +8,70 @@ let
   inherit (lib) mkOption types;
   cfg = config.programs.t3code;
   server = cfg.server;
-  desktop = pkgs.t3code.override { inherit (cfg) connect; };
-  connectDefaults = lib.filterAttrs (_: value: value != null) {
+  settings = lib.filterAttrs (_: value: value != null) {
+    T3CODE_BROWSER_EXECUTABLE = cfg.browserExecutable;
+    T3CODE_CLOUDFLARED_PATH = cfg.cloudflaredPath;
     T3CODE_RELAY_URL = cfg.connect.relayUrl;
     T3CODE_CLERK_PUBLISHABLE_KEY = cfg.connect.clerkPublishableKey;
     T3CODE_CLERK_CLI_OAUTH_CLIENT_ID = cfg.connect.clerkOauthClientId;
   };
-  wrapServer =
-    package:
-    if connectDefaults == { } then
+  wrapperArgs = lib.escapeShellArgs (
+    lib.concatLists (
+      lib.mapAttrsToList (name: value: [
+        "--set-default"
+        name
+        value
+      ]) settings
+    )
+  );
+  wrap =
+    desktop: package:
+    if settings == { } then
       package
     else
       pkgs.symlinkJoin {
-        name = "t3code-headless-wrapped";
+        name = "${package.name}-wrapped";
         paths = [ package ];
         nativeBuildInputs = [ pkgs.makeWrapper ];
-        meta.mainProgram = "t3";
+        inherit (package) meta;
         postBuild = ''
-          wrapProgram "$out/bin/t3" \
-            ${lib.concatStringsSep " " (
-              lib.mapAttrsToList (
-                name: value: "--set-default ${name} ${lib.escapeShellArg value}"
-              ) connectDefaults
-            )}
+          wrapProgram "$out/bin/t3" ${wrapperArgs}
+        ''
+        + lib.optionalString desktop ''
+          wrapProgram "$out/bin/t3code-desktop" ${wrapperArgs}
+        ''
+        + lib.optionalString (desktop && pkgs.stdenv.hostPlatform.isDarwin) ''
+          for launcher in "$out"/Applications/*.app/Contents/MacOS/*; do
+            ln -sfn "$out/bin/t3code-desktop" "$launcher"
+          done
+        ''
+        + lib.optionalString (desktop && pkgs.stdenv.hostPlatform.isLinux) ''
+          entry="$out/share/applications/t3code.desktop"
+          rm "$entry"
+          substitute "${package}/share/applications/t3code.desktop" "$entry" \
+            --replace-fail "Exec=t3code-desktop" "Exec=$out/bin/t3code-desktop"
         '';
       };
+
 in
 {
   options.programs.t3code = {
     enable = lib.mkEnableOption "T3 Code desktop";
+    browserExecutable = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = lib.literalExpression "lib.getExe pkgs.chromium";
+      description = ''
+        Chromium-based browser for previews and agent browser use
+        (`T3CODE_BROWSER_EXECUTABLE`). Null uses upstream browser discovery.
+      '';
+    };
+
+    cloudflaredPath = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      description = "Cloudflared executable. Null uses the packaged cloudflared.";
+    };
     connect = {
       relayUrl = mkOption {
         type = types.nullOr types.str;
@@ -60,9 +95,9 @@ in
       enable = lib.mkEnableOption "the T3 Code server";
       package = mkOption {
         type = types.package;
-        default = if cfg.enable then desktop.headless else pkgs.t3code-headless;
-        defaultText = lib.literalExpression "pkgs.t3code-headless (matching the desktop build when enabled)";
-        apply = wrapServer;
+        default = pkgs.t3code-headless;
+        defaultText = lib.literalExpression "pkgs.t3code-headless";
+        apply = wrap false;
         description = "Headless package to run with the configured Connect settings.";
       };
       host = mkOption {
@@ -105,16 +140,6 @@ in
         description = "Default working directory for provider sessions; null uses the home of `user`.";
       };
 
-      browserExecutable = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        example = lib.literalExpression "lib.getExe pkgs.chromium";
-        description = ''
-          Chromium-based browser for previews and agent browser use
-          (`T3CODE_BROWSER_EXECUTABLE`). Null uses upstream browser discovery.
-        '';
-      };
-
       path = mkOption {
         type = types.listOf (types.either types.package types.str);
         default = [ ];
@@ -139,7 +164,7 @@ in
     };
   };
   config = lib.mkMerge [
-    (lib.mkIf cfg.enable { environment.systemPackages = [ desktop ]; })
+    (lib.mkIf cfg.enable { environment.systemPackages = [ (wrap true pkgs.t3code) ]; })
     (lib.mkIf server.enable {
       environment.systemPackages = lib.optional (!cfg.enable) server.package;
       programs.t3code.server.path = lib.mkAfter [
@@ -156,9 +181,6 @@ in
         }
         // lib.optionalAttrs (server.host != null) { T3CODE_HOST = server.host; }
         // lib.optionalAttrs (server.baseDir != null) { T3CODE_HOME = server.baseDir; }
-        // lib.optionalAttrs (server.browserExecutable != null) {
-          T3CODE_BROWSER_EXECUTABLE = server.browserExecutable;
-        }
       );
     })
   ];

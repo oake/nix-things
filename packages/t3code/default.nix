@@ -2,7 +2,6 @@
   pkgs,
   pname,
   desktop ? true,
-  connect ? { },
   enableResourceMonitor ? true,
   enableTelemetry ? false,
 }:
@@ -44,7 +43,7 @@ stdenv.mkDerivation (
     # checks this variable before any bundled location, and the desktop app's
     # server child inherits it.
     wrapperArgs = [
-      "--set"
+      "--set-default"
       "T3CODE_CLOUDFLARED_PATH"
       (lib.getExe cloudflared)
     ]
@@ -87,7 +86,10 @@ stdenv.mkDerivation (
 
     # The v0.1.15 lockfile pins undici directly while the server uses the catalog.
     # TODO: remove when fixed
-    patches = [ ./undici-lockfile.patch ];
+    patches = [
+      ./undici-lockfile.patch
+      ./runtime-connect.patch
+    ];
 
     postPatch =
       if desktop then
@@ -159,22 +161,16 @@ stdenv.mkDerivation (
         pname
         version
         src
-        patches
         pnpmWorkspaces
         ;
 
+      patches = [ ./undici-lockfile.patch ];
       fetcherVersion = 5;
       hash =
         if desktop then
           "sha256-lBATfzPI5f/e/SMxxrvduwujDsrkAiJpZXd9LsOHuQQ="
         else
           "sha256-6OMKYYYgpTsWFfKqO/B8DgeBtD6LqFnMkQZvSOP6fMo=";
-    };
-
-    env = lib.filterAttrs (_: value: value != null) {
-      T3CODE_RELAY_URL = connect.relayUrl or null;
-      T3CODE_CLERK_PUBLISHABLE_KEY = connect.clerkPublishableKey or null;
-      T3CODE_CLERK_CLI_OAUTH_CLIENT_ID = connect.clerkOauthClientId or null;
     };
 
     buildPhase = ''
@@ -347,7 +343,7 @@ stdenv.mkDerivation (
     }
     // lib.optionalAttrs desktop {
       headless = pkgs.t3code.override {
-        inherit connect enableResourceMonitor;
+        inherit enableResourceMonitor;
         pname = "t3code-headless";
         desktop = false;
       };
