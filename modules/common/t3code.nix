@@ -30,7 +30,14 @@ let
     else
       pkgs.runCommand "${package.name}-wrapped"
         {
-          nativeBuildInputs = [ pkgs.makeWrapper ];
+          nativeBuildInputs =
+            if desktop && pkgs.stdenv.hostPlatform.isDarwin then
+              [
+                pkgs.makeBinaryWrapper
+                pkgs.rcodesign
+              ]
+            else
+              [ pkgs.makeWrapper ];
           inherit (package) meta;
         }
         (
@@ -51,13 +58,27 @@ let
           ''
           + lib.optionalString (desktop && pkgs.stdenv.hostPlatform.isDarwin) ''
             ln -s ${package}/share "$out/share"
-            for app in ${package}/Applications/*.app; do
-              name=$(basename "$app" .app)
-              contents="$out/Applications/$name.app/Contents"
-              mkdir -p "$contents/MacOS"
-              ln -s "$app/Contents/Info.plist" "$app/Contents/Resources" "$contents/"
-              ln -s "$out/bin/t3code-desktop" "$contents/MacOS/$name"
-            done
+            name="T3 Code (Beta)"
+            app="$out/Applications/$name.app"
+            contents="$app/Contents"
+            mkdir -p "$contents"/{MacOS,Resources}
+            mv "$out/bin/t3code-desktop" "$contents/MacOS/$name"
+            ln -s "$contents/MacOS/$name" "$out/bin/t3code-desktop"
+            ${lib.getExe pkgs.python3} - "${package}/Applications/$name.app/Contents" "$contents" <<'PYTHON'
+            import plistlib
+            import sys
+            from pathlib import Path
+
+            source, launcher = map(Path, sys.argv[1:])
+            with (source / "Info.plist").open("rb") as f:
+                info = plistlib.load(f)
+            info["CFBundleIdentifier"] += ".launcher"
+            icon = info["CFBundleIconFile"]
+            (launcher / "Resources" / icon).symlink_to(source / "Resources" / icon)
+            with (launcher / "Info.plist").open("wb") as f:
+                plistlib.dump(info, f)
+            PYTHON
+            rcodesign sign "$app"
           ''
         );
 
