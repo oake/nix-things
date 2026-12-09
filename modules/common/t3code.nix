@@ -28,29 +28,35 @@ let
     if settings == { } then
       package
     else
-      pkgs.symlinkJoin {
-        name = "${package.name}-wrapped";
-        paths = [ package ];
-        nativeBuildInputs = [ pkgs.makeWrapper ];
-        inherit (package) meta;
-        postBuild = ''
-          wrapProgram "$out/bin/t3" ${wrapperArgs}
-        ''
-        + lib.optionalString desktop ''
-          wrapProgram "$out/bin/t3code-desktop" ${wrapperArgs}
-        ''
-        + lib.optionalString (desktop && pkgs.stdenv.hostPlatform.isDarwin) ''
-          for launcher in "$out"/Applications/*.app/Contents/MacOS/*; do
-            ln -sfn "$out/bin/t3code-desktop" "$launcher"
-          done
-        ''
-        + lib.optionalString (desktop && pkgs.stdenv.hostPlatform.isLinux) ''
-          entry="$out/share/applications/t3code.desktop"
-          rm "$entry"
-          substitute "${package}/share/applications/t3code.desktop" "$entry" \
-            --replace-fail "Exec=t3code-desktop" "Exec=$out/bin/t3code-desktop"
-        '';
-      };
+      pkgs.runCommand "${package.name}-wrapped"
+        {
+          nativeBuildInputs = [ pkgs.makeWrapper ];
+          inherit (package) meta;
+        }
+        (
+          ''
+            mkdir -p "$out/bin"
+            makeWrapper ${package}/bin/t3 "$out/bin/t3" ${wrapperArgs}
+          ''
+          + lib.optionalString desktop ''
+            makeWrapper ${package}/bin/t3code-desktop "$out/bin/t3code-desktop" ${wrapperArgs}
+          ''
+          + lib.optionalString (desktop && pkgs.stdenv.hostPlatform.isLinux) ''
+            mkdir "$out/share"
+            ln -s ${package}/share/* "$out/share/"
+            rm "$out/share/applications"
+            mkdir "$out/share/applications"
+            substitute ${package}/share/applications/t3code.desktop "$out/share/applications/t3code.desktop" \
+              --replace-fail "Exec=t3code-desktop" "Exec=$out/bin/t3code-desktop"
+          ''
+          + lib.optionalString (desktop && pkgs.stdenv.hostPlatform.isDarwin) ''
+            ln -s ${package}/share "$out/share"
+            cp -rs ${package}/Applications "$out/Applications"
+            for launcher in "$out"/Applications/*.app/Contents/MacOS/*; do
+              ln -sfn "$out/bin/t3code-desktop" "$launcher"
+            done
+          ''
+        );
 
 in
 {
