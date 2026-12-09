@@ -51,9 +51,12 @@ let
           ''
           + lib.optionalString (desktop && pkgs.stdenv.hostPlatform.isDarwin) ''
             ln -s ${package}/share "$out/share"
-            cp -rs ${package}/Applications "$out/Applications"
-            for launcher in "$out"/Applications/*.app/Contents/MacOS/*; do
-              ln -sfn "$out/bin/t3code-desktop" "$launcher"
+            for app in ${package}/Applications/*.app; do
+              name=$(basename "$app" .app)
+              contents="$out/Applications/$name.app/Contents"
+              mkdir -p "$contents/MacOS"
+              ln -s "$app/Contents/Info.plist" "$app/Contents/Resources" "$contents/"
+              ln -s "$out/bin/t3code-desktop" "$contents/MacOS/$name"
             done
           ''
         );
