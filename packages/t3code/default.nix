@@ -58,6 +58,7 @@ stdenv.mkDerivation (
         (lib.getExe finalAttrs.passthru.resourceMonitor)
       ];
 
+    serverDir = "${finalAttrs.passthru.headless}/libexec/t3-server/apps/server";
     appName = "T3 Code (Beta)";
     electron = electron_44;
     # Upstream package.json requires Node.js 26; the nixpkgs default is still 24.
@@ -88,25 +89,32 @@ stdenv.mkDerivation (
     patches = [ ./undici-lockfile.patch ];
 
     postPatch =
-      lib.optionalString (!desktop) ''
-        # NixOS needs a packaged browser instead of the upstream download.
-        substituteInPlace apps/server/src/preview/PreviewBrowser.ts \
-          --replace-fail \
-            '  return PreviewBrowser.of({ executable, installed });' \
-            '  const override = process.env.T3CODE_BROWSER_EXECUTABLE;
-          if (override) {
-            return PreviewBrowser.of({
-              executable: Effect.succeed(override),
-              installed: Effect.succeed(Option.some(override)),
-            });
-          }
-          return PreviewBrowser.of({ executable, installed });'
-      ''
-      + ''
-        mkdir -p .generated/third-party-licenses/spdx/v3.28.0
-        cp ${spdx-license-list-data.json}/json/details/*.json \
-          .generated/third-party-licenses/spdx/v3.28.0
-      '';
+      if desktop then
+        ''
+          # Nix supplies the already-built server and web assets.
+          substituteInPlace apps/desktop/vite.config.ts \
+            --replace-fail 'dependsOn: ["t3#build"],' 'dependsOn: [],'
+          ln -s ${serverDir}/dist apps/server/dist
+        ''
+      else
+        ''
+          # NixOS needs a packaged browser instead of the upstream download.
+          substituteInPlace apps/server/src/preview/PreviewBrowser.ts \
+            --replace-fail \
+              '  return PreviewBrowser.of({ executable, installed });' \
+              '  const override = process.env.T3CODE_BROWSER_EXECUTABLE;
+            if (override) {
+              return PreviewBrowser.of({
+                executable: Effect.succeed(override),
+                installed: Effect.succeed(Option.some(override)),
+              });
+            }
+            return PreviewBrowser.of({ executable, installed });'
+
+          mkdir -p .generated/third-party-licenses/spdx/v3.28.0
+          cp ${spdx-license-list-data.json}/json/details/*.json \
+            .generated/third-party-licenses/spdx/v3.28.0
+        '';
 
     nativeBuildInputs = [
       makeBinaryWrapper
@@ -185,7 +193,7 @@ stdenv.mkDerivation (
       # Exclude the `@t3tools/monorepo` workspace from the pending rebuild since
       # `vp config` needs git
       pnpm rebuild --pending "''${pnpmInstallFlags[@]}" --filter '!@t3tools/monorepo'
-      ${if desktop then "pnpm run build:desktop" else "pnpm vp run --filter t3 build"}
+      pnpm vp run --filter ${if desktop then "@t3tools/desktop" else "t3"} build
 
       runHook postBuild
     '';
@@ -203,10 +211,20 @@ stdenv.mkDerivation (
     installPhase = ''
       runHook preInstall
       dest="$out/libexec/${pname}"
-      mkdir -p "$dest/apps/server"
-      cp -r --no-preserve=mode apps/server/{package.json,dist} "$dest/apps/server/"
+      mkdir -p "$dest/apps"
+      ${
+        if desktop then
+          ''
+            ln -s ${serverDir} "$dest/apps/server"
+          ''
+        else
+          ''
+            mkdir "$dest/apps/server"
+            cp -r --no-preserve=mode apps/server/{package.json,dist} "$dest/apps/server/"
+          ''
+      }
 
-      node --input-type=module - server ${lib.optionalString desktop "desktop"} \
+      node --input-type=module - ${if desktop then "desktop" else "server"} \
         < ${./runtime-modules.mjs} > "$TMPDIR/t3-runtime-files"
       xargs -0 cp -r --parents --no-preserve=mode -t "$dest" < "$TMPDIR/t3-runtime-files"
 
@@ -268,7 +286,7 @@ stdenv.mkDerivation (
       done
     '';
 
-    postFixup = lib.optionalString (desktop && stdenv.hostPlatform.isLinux) ''
+    postFixup = lib.optionalString (!desktop && stdenv.hostPlatform.isLinux) ''
       # Electron's Node runtime does not provide libstdc++ for the bundled node-pty prebuild
       for module in "$out/libexec/${pname}"/node_modules/.pnpm/node-pty@*/node_modules/node-pty/prebuilds/linux-${stdenv.hostPlatform.node.arch}/pty.node; do
         patchelf --add-rpath ${lib.makeLibraryPath [ stdenv.cc.cc.lib ]} "$module"
@@ -328,6 +346,7 @@ stdenv.mkDerivation (
     }
     // lib.optionalAttrs desktop {
       headless = pkgs.t3code.override {
+        inherit connect enableResourceMonitor;
         pname = "t3-server";
         desktop = false;
       };
