@@ -1,0 +1,169 @@
+diff --git a/apps/desktop/src/app/DesktopClerk.ts b/apps/desktop/src/app/DesktopClerk.ts
+index e84dea4..f8e453a 100644
+--- a/apps/desktop/src/app/DesktopClerk.ts
++++ b/apps/desktop/src/app/DesktopClerk.ts
+@@ -80,9 +80,10 @@ function resolveDesktopClerkFrontendApiHostname(
+ }
+ 
+ export const desktopClerkFrontendApiHostname = resolveDesktopClerkFrontendApiHostname(
+-  typeof __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__ === "undefined"
+-    ? undefined
+-    : __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__,
++  process.env.T3CODE_CLERK_PUBLISHABLE_KEY?.trim() ||
++    (typeof __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__ === "undefined"
++      ? undefined
++      : __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__),
+ );
+ 
+ function createDesktopClerkBridge(tokenDirectory: string, isDevelopment: boolean) {
+diff --git a/apps/desktop/src/electron/ElectronProtocol.ts b/apps/desktop/src/electron/ElectronProtocol.ts
+index 33acd33..8568242 100644
+--- a/apps/desktop/src/electron/ElectronProtocol.ts
++++ b/apps/desktop/src/electron/ElectronProtocol.ts
+@@ -1,3 +1,4 @@
++import { connectRuntimeScript } from "@t3tools/shared/connectRuntimeScript";
+ import * as Context from "effect/Context";
+ import * as Effect from "effect/Effect";
+ import * as FileSystem from "effect/FileSystem";
+@@ -218,6 +219,11 @@ const serveDesktopAsset = Effect.fn("desktop.protocol.serveAsset")(function* (
+   }
+   const pathname = Option.getOrNull(Option.liftThrowable(decodeURIComponent)(url.pathname));
+   if (pathname === null || pathname.includes("\0")) return new Response(null, { status: 400 });
++  if (pathname === "/t3-connect-config.js") {
++    return new Response(request.method === "HEAD" ? null : connectRuntimeScript(process.env), {
++      headers: { "Content-Type": "application/javascript", "Cache-Control": "no-store" },
++    });
++  }
+   const root = path.resolve(assetDirectory);
+   const assetPath = path.resolve(root, `.${pathname}`);
+   if (assetPath !== root && !assetPath.startsWith(root + path.sep)) {
+diff --git a/apps/server/src/http.ts b/apps/server/src/http.ts
+index e92b8e1..501abf9 100644
+--- a/apps/server/src/http.ts
++++ b/apps/server/src/http.ts
+@@ -1,3 +1,4 @@
++import { connectRuntimeScript } from "@t3tools/shared/connectRuntimeScript";
+ import * as Mime from "effect/http/Mime";
+ import {
+   AuthOrchestrationOperateScope,
+@@ -906,6 +907,13 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
+       });
+     }
+ 
++    if (url.value.pathname === "/t3-connect-config.js") {
++      return HttpServerResponse.text(connectRuntimeScript(process.env), {
++        contentType: "application/javascript",
++        headers: { "Cache-Control": "no-store" },
++      });
++    }
++
+     const staticDir =
+       config.staticDir ?? (config.devUrl ? yield* ServerConfig.resolveStaticDir() : undefined);
+     if (!staticDir && config.devUrl) {
+diff --git a/apps/web/index.html b/apps/web/index.html
+index 7f8be6f..bb42342 100644
+--- a/apps/web/index.html
++++ b/apps/web/index.html
+@@ -2,6 +2,7 @@
+ <html lang="en">
+   <head>
+     <meta charset="UTF-8" />
++    <script src="/t3-connect-config.js"></script>
+     <meta
+       name="viewport"
+       content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+diff --git a/apps/web/src/cloud/connectCliAuth.ts b/apps/web/src/cloud/connectCliAuth.ts
+index 33ca07d..d6e53b7 100644
+--- a/apps/web/src/cloud/connectCliAuth.ts
++++ b/apps/web/src/cloud/connectCliAuth.ts
+@@ -10,7 +10,7 @@ import { isHostedStaticApp } from "../hostedPairing";
+ import { hasCloudPublicConfig, resolveCloudPublicConfig, trimNonEmpty } from "./publicConfig";
+ 
+ function resolveConnectCliOAuthClientId(): string | null {
+-  return trimNonEmpty(import.meta.env.VITE_CLERK_CLI_OAUTH_CLIENT_ID as string | undefined);
++  return trimNonEmpty(globalThis.window?.t3ConnectConfig?.clerkOauthClientId ?? (import.meta.env.VITE_CLERK_CLI_OAUTH_CLIENT_ID as string | undefined));
+ }
+ 
+ function hasConnectCliAuthConfig(): boolean {
+diff --git a/apps/web/src/cloud/publicConfig.ts b/apps/web/src/cloud/publicConfig.ts
+index 60f5d1f..738db82 100644
+--- a/apps/web/src/cloud/publicConfig.ts
++++ b/apps/web/src/cloud/publicConfig.ts
+@@ -45,11 +45,11 @@ function normalizeSecureUrl(value: string): string | null {
+ export function resolveCloudPublicConfig(): CloudPublicConfig {
+   return {
+     clerkPublishableKey: trimNonEmpty(
+-      import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined,
++      globalThis.window?.t3ConnectConfig?.clerkPublishableKey ?? (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined),
+     ),
+     clerkJwtTemplate: trimNonEmpty(import.meta.env.VITE_CLERK_JWT_TEMPLATE as string | undefined),
+     relayUrl: normalizeSecureRelayUrl(
+-      (import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined) ?? "",
++      (globalThis.window?.t3ConnectConfig?.relayUrl ?? (import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined)) ?? "",
+     ),
+     relayTracing: {
+       tracesUrl: normalizeSecureUrl(
+diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
+index 4a39af7..8d375ec 100644
+--- a/apps/web/src/main.tsx
++++ b/apps/web/src/main.tsx
+@@ -5,7 +5,7 @@ import "@fontsource-variable/inter";
+ import "./index.css";
+ 
+ import { trackKeyboardLayout } from "./keyboardLayout";
+-import { hasCloudPublicConfig } from "./cloud/publicConfig";
++import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
+ import { isElectron } from "./env";
+ import { startAppServices } from "./appInit";
+ import { AppRoot } from "./AppRoot";
+@@ -17,7 +17,7 @@ import.meta.hot?.dispose(stopTrackingKeyboardLayout);
+ 
+ const router = startAppServices();
+ 
+-const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
++const { clerkPublishableKey } = resolveCloudPublicConfig();
+ 
+ const app = <AppRoot router={router} />;
+ 
+diff --git a/apps/web/src/vite-env.d.ts b/apps/web/src/vite-env.d.ts
+index 307b9c5..7171a44 100644
+--- a/apps/web/src/vite-env.d.ts
++++ b/apps/web/src/vite-env.d.ts
+@@ -24,6 +24,11 @@ interface ImportMeta {
+ 
+ declare global {
+   interface Window {
++    t3ConnectConfig?: {
++      relayUrl?: string;
++      clerkPublishableKey?: string;
++      clerkOauthClientId?: string;
++    };
+     desktopBridge?: DesktopBridge;
+     /** Dev builds only, from DevReplayHost. Agents call these from the browser console. */
+     t3dev?: {
+diff --git a/packages/shared/package.json b/packages/shared/package.json
+index 55d3b96..763ac97 100644
+--- a/packages/shared/package.json
++++ b/packages/shared/package.json
+@@ -3,6 +3,7 @@
+   "private": true,
+   "type": "module",
+   "exports": {
++    "./connectRuntimeScript": "./src/connectRuntimeScript.ts",
+     "./read-aloud": "./src/readAloud.ts",
+     "./formatBytes": {
+       "types": "./src/formatBytes.ts",
+diff --git a/packages/shared/src/connectRuntimeScript.ts b/packages/shared/src/connectRuntimeScript.ts
+new file mode 100644
+index 0000000..55d4cbc
+--- /dev/null
++++ b/packages/shared/src/connectRuntimeScript.ts
+@@ -0,0 +1,8 @@
++export function connectRuntimeScript(env: NodeJS.ProcessEnv): string {
++  const config = {
++    relayUrl: env.T3CODE_RELAY_URL?.trim() || undefined,
++    clerkPublishableKey: env.T3CODE_CLERK_PUBLISHABLE_KEY?.trim() || undefined,
++    clerkOauthClientId: env.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID?.trim() || undefined,
++  };
++  return `window.t3ConnectConfig = ${JSON.stringify(config)};`;
++}
