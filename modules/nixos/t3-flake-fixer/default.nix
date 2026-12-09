@@ -46,7 +46,12 @@ in
       default = null;
       description = "Absolute log directory; null uses nixbot-failures in the user's configured home.";
     };
-    t3Package = lib.mkPackageOption pkgs "t3code-headless" { };
+    t3Package = mkOption {
+      type = types.package;
+      default = config.programs.t3code.server.package;
+      defaultText = lib.literalExpression "config.programs.t3code.server.package";
+      description = "T3 CLI package used to launch repairs.";
+    };
     t3BaseDir = mkOption {
       type = types.nullOr types.str;
       default = null;

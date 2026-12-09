@@ -158,9 +158,10 @@ in
     };
   };
   config = lib.mkMerge [
-    (lib.mkIf cfg.enable { environment.systemPackages = [ (wrap true pkgs.t3code) ]; })
+    (lib.mkIf (cfg.enable || server.enable) {
+      environment.systemPackages = [ (if cfg.enable then wrap true pkgs.t3code else server.package) ];
+    })
     (lib.mkIf server.enable {
-      environment.systemPackages = lib.optional (!cfg.enable) server.package;
       programs.t3code.server.path = lib.mkAfter [
         pkgs.git
         pkgs.openssh
