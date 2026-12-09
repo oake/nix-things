@@ -28,10 +28,10 @@ let
     pnpmConfigHook
     pnpm_12
     python3
+    rcodesign
     rustPlatform
     spdx-license-list-data
     stdenv
-    writeDarwinBundle
     xcbuild
     ;
 in
@@ -139,7 +139,7 @@ stdenv.mkDerivation (
     ++ lib.optionals (desktop && stdenv.hostPlatform.isDarwin) [
       cctools.libtool
       libicns
-      writeDarwinBundle
+      rcodesign
       xcbuild
     ];
 
@@ -199,6 +199,7 @@ stdenv.mkDerivation (
     # platforms, and some of those binaries are statically linked. Let fixup
     # handle wrappers, shebangs, and stripping, but skip patchelf on the
     # vendored tree.
+    dontStrip = desktop && stdenv.hostPlatform.isDarwin; # Preserve the signed Electron bundle.
     dontPatchELF = true;
     # The tmpdir audit hook also shells out to patchelf while scanning every
     # vendored ELF for leaked build paths. That produces spurious warnings on
@@ -236,13 +237,12 @@ stdenv.mkDerivation (
       jq '.name = "t3code" | del(.productName)' apps/desktop/package.json \
         > "$dest/apps/desktop/package.json"
       install -m444 ${desktopIcon} "$dest/apps/desktop/prod-resources/icon.png"
-
+    ''
+    + lib.optionalString (desktop && stdenv.hostPlatform.isLinux) ''
       makeWrapper ${lib.getExe electron} "$out"/bin/t3code-desktop \
         --add-flags "$dest"/apps/desktop \
         --inherit-argv0 \
         ${lib.escapeShellArgs wrapperArgs}
-    ''
-    + lib.optionalString (desktop && stdenv.hostPlatform.isLinux) ''
       install -Dm755 native/browser-secret/build/${stdenv.hostPlatform.node.arch}/t3-browser-secret \
         "$dest/apps/desktop/prod-resources/browser-secret/t3-browser-secret"
     ''
@@ -254,15 +254,54 @@ stdenv.mkDerivation (
         -exec chmod 755 {} +
     ''
     + lib.optionalString (desktop && stdenv.hostPlatform.isDarwin) ''
-      mkdir --parents "$out/Applications/${appName}.app/Contents/"{MacOS,Resources}
-      png2icns \
-        "$out/Applications/${appName}.app/Contents/Resources/t3code.icns" \
-        ${desktopIcon}
-
-      # writeDarwinBundle is a shebangless bash script; run it explicitly via
-      # stdenv.shell to avoid Darwin's intermittent ENOEXEC fallback issues.
-      ${stdenv.shell} ${lib.getExe writeDarwinBundle} \
-        "$out" "${appName}" t3code-desktop t3code
+      stage="$TMPDIR/t3-mac-app"
+      mkdir -p "$stage" "$out/Applications"
+      png2icns "$stage/icon.icns" ${desktopIcon}
+      jq '{name, version, main: "boot.cjs"}' "$dest/apps/desktop/package.json" > "$stage/package.json"
+      cat > "$stage/boot.cjs" <<EOF
+      require("electron").app.setAppPath("$dest");
+      require("$dest/apps/desktop/dist-electron/boot.cjs");
+      EOF
+      # electron-builder preserves the source modes when copying Electron, then edits its plists.
+      mkdir "$TMPDIR/electron-dist"
+      cp -R "${electron.dist}/Electron.app/." "$TMPDIR/electron-dist/Electron.app"
+      chmod -R u+w "$TMPDIR/electron-dist"
+      builder="$PWD/apps/desktop/node_modules/.bin/electron-builder"
+      (cd "$stage" && "$builder" \
+        --config ${
+          pkgs.writeText "t3code-mac.json" (
+            builtins.toJSON {
+              appId = "com.t3tools.t3code";
+              productName = appName;
+              electronVersion = electron.version;
+              electronDist = "../electron-dist";
+              npmRebuild = false;
+              files = [
+                "boot.cjs"
+              ];
+              mac = {
+                icon = "icon.icns";
+                identity = null;
+                extendInfo = {
+                  CFBundleName = appName;
+                  CFBundleDisplayName = appName;
+                  LSEnvironment = {
+                    T3CODE_CLOUDFLARED_PATH = lib.getExe cloudflared;
+                    T3CODE_TELEMETRY_ENABLED = lib.boolToString enableTelemetry;
+                  }
+                  // lib.optionalAttrs enableResourceMonitor {
+                    T3CODE_RESOURCE_MONITOR_PATH = lib.getExe finalAttrs.passthru.resourceMonitor;
+                  };
+                  NSLocalNetworkUsageDescription = "T3 Code connects to devices on your local network for remote environments and commands run by terminals and coding agents.";
+                };
+              };
+            }
+          )
+        } --mac dir --arm64 --publish never)
+      mv "$stage"/dist/mac*/"${appName}.app" "$out/Applications/"
+      app="$out/Applications/${appName}.app"
+      rcodesign sign "$app"
+      makeWrapper "$app/Contents/MacOS/${appName}" "$out/bin/t3code-desktop" ${lib.escapeShellArgs wrapperArgs}
     ''
     + lib.optionalString desktop ''
       mkdir --parents \
