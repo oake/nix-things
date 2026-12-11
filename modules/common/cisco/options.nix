@@ -913,10 +913,7 @@ let
                 options = {
                   inactiveDays = mkOption {
                     type = types.listOf (types.ints.between 1 7);
-                    default = [
-                      1
-                      7
-                    ];
+                    default = lib.range 1 7;
                     description = "Sunday=1 through Saturday=7.";
                   };
                   onTime = stringOption "08:00" "Scheduled display-on time (HH:MM).";
