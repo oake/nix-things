@@ -196,7 +196,8 @@ let
       packagesOverlay = final: _prev: mkOverlayPackagesFor final;
 
       packagePinsFor = root: optionalPathAttrs (root + "/package-pins.nix") import;
-      packagePins = packagePinsFor blueprintRoot // packagePinsFor src;
+      consumerPackagePins = packagePinsFor src;
+      packagePins = packagePinsFor blueprintRoot // consumerPackagePins;
 
       packagePinsOverlay =
         _final: prev:
@@ -481,7 +482,7 @@ let
         src + "/pkgs"
       )) "blueprint: the /pkgs folder is now /packages" (eachSystem ({ pkgs, ... }: mkPackagesFor pkgs));
 
-      # Expose local packages and package pins from the configured package set.
+      # Expose local packages and locally defined pins from the configured package set.
       # Packages get the same scope arguments as via systemArgs
       # (pkgs, flake, inputs, system, pname).
       #
@@ -495,7 +496,7 @@ let
         (lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
           lib.mapAttrs (name: _: pkgs.linuxPackages.${name}) consumerKernelPackageEntries
         ))
-        // lib.mapAttrs (name: _: pkgs.${name}) packagePins
+        // lib.mapAttrs (name: _: pkgs.${name}) consumerPackagePins
         // mkPackagesForEntries consumerPackageEntries pkgs;
 
       packages = lib.mapAttrs filterPlatforms unfilteredPackages;
