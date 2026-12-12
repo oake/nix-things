@@ -195,6 +195,27 @@ let
 
       packagesOverlay = final: _prev: mkOverlayPackagesFor final;
 
+      packagePinsFor = root: optionalPathAttrs (root + "/package-pins.nix") import;
+      packagePins = packagePinsFor blueprintRoot // packagePinsFor src;
+
+      packagePinsOverlay =
+        _final: prev:
+        lib.mapAttrs (
+          name:
+          {
+            version,
+            override,
+            keepPinned ? false,
+          }:
+          let
+            package = prev.${name};
+          in
+          if keepPinned || lib.versionOlder package.version version then
+            package.overrideAttrs (finalAttrs: old: override finalAttrs old // { inherit version; })
+          else
+            lib.warn "package-pins.nix: using the upstream ${name} v${package.version}, remove your v${version} pin" package
+        ) packagePins;
+
       kernelPackagesOverlay = final: prev: {
         kernelPackagesExtensions = prev.kernelPackagesExtensions ++ [
           (
@@ -219,7 +240,7 @@ let
             nixpkgs
             systems
             ;
-          extraOverlays = [
+          extraOverlays = lib.optional (packagePins != { }) packagePinsOverlay ++ [
             packagesOverlay
             kernelPackagesOverlay
           ];
