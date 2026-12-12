@@ -1,9 +1,9 @@
 --- a/apps/server/package.json
 +++ b/apps/server/package.json
-@@ -80,7 +80,7 @@
+@@ -81,7 +81,7 @@
      "stream-json": "3.7.0",
      "tldts": "catalog:",
-     "transcribe-cpp": "0.4.1",
+     "transcribe-cpp": "0.6.0",
 -    "undici": "catalog:",
 +    "undici": "8.12.4",
      "yaml": "catalog:",
