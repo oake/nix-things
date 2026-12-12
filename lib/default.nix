@@ -481,7 +481,7 @@ let
         src + "/pkgs"
       )) "blueprint: the /pkgs folder is now /packages" (eachSystem ({ pkgs, ... }: mkPackagesFor pkgs));
 
-      # Load the packages/ tree against a given nixpkgs instance.
+      # Expose local packages and package pins from the configured package set.
       # Packages get the same scope arguments as via systemArgs
       # (pkgs, flake, inputs, system, pname).
       #
@@ -495,6 +495,7 @@ let
         (lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
           lib.mapAttrs (name: _: pkgs.linuxPackages.${name}) consumerKernelPackageEntries
         ))
+        // lib.mapAttrs (name: _: pkgs.${name}) packagePins
         // mkPackagesForEntries consumerPackageEntries pkgs;
 
       packages = lib.mapAttrs filterPlatforms unfilteredPackages;
