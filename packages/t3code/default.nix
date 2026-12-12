@@ -99,6 +99,11 @@ stdenv.mkDerivation (
             --replace-fail 'dependsOn: ["t3#build"],' 'dependsOn: [],'
           ln -s ${serverDir}/dist apps/server/dist
         ''
+        + lib.optionalString stdenv.hostPlatform.isLinux ''
+          # Electron treats the Nix build as unpackaged and omits the dock icon.
+          substituteInPlace apps/desktop/src/app/DesktopLinuxUrlHandler.ts \
+            --replace-fail 'input.iconPath === undefined ? []' 'input.iconPath === undefined ? ["Icon=t3code"]'
+        ''
       else
         ''
           # NixOS needs a packaged browser instead of the upstream download.
