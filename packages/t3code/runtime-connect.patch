@@ -1,5 +1,5 @@
 diff --git a/apps/desktop/src/app/DesktopClerk.ts b/apps/desktop/src/app/DesktopClerk.ts
-index e84dea4..f8e453a 100644
+index d2e18f7..cc06a38 100644
 --- a/apps/desktop/src/app/DesktopClerk.ts
 +++ b/apps/desktop/src/app/DesktopClerk.ts
 @@ -80,9 +80,10 @@ function resolveDesktopClerkFrontendApiHostname(
@@ -17,7 +17,7 @@ index e84dea4..f8e453a 100644
  
  function createDesktopClerkBridge(tokenDirectory: string, isDevelopment: boolean) {
 diff --git a/apps/desktop/src/electron/ElectronProtocol.ts b/apps/desktop/src/electron/ElectronProtocol.ts
-index 33acd33..8568242 100644
+index b7e77c1..acb29f9 100644
 --- a/apps/desktop/src/electron/ElectronProtocol.ts
 +++ b/apps/desktop/src/electron/ElectronProtocol.ts
 @@ -1,3 +1,4 @@
@@ -25,7 +25,7 @@ index 33acd33..8568242 100644
  import * as Context from "effect/Context";
  import * as Effect from "effect/Effect";
  import * as FileSystem from "effect/FileSystem";
-@@ -218,6 +219,11 @@ const serveDesktopAsset = Effect.fn("desktop.protocol.serveAsset")(function* (
+@@ -159,6 +160,11 @@ const serveDesktopAsset = Effect.fn("desktop.protocol.serveAsset")(function* (
    }
    const pathname = Option.getOrNull(Option.liftThrowable(decodeURIComponent)(url.pathname));
    if (pathname === null || pathname.includes("\0")) return new Response(null, { status: 400 });
@@ -38,15 +38,18 @@ index 33acd33..8568242 100644
    const assetPath = path.resolve(root, `.${pathname}`);
    if (assetPath !== root && !assetPath.startsWith(root + path.sep)) {
 diff --git a/apps/server/src/http.ts b/apps/server/src/http.ts
-index e92b8e1..501abf9 100644
+index c2ec4cb..5d92b42 100644
 --- a/apps/server/src/http.ts
 +++ b/apps/server/src/http.ts
-@@ -1,3 +1,4 @@
+@@ -6,6 +6,7 @@ import {
+   EnvironmentHttpApi,
+   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+ } from "@t3tools/contracts";
 +import { connectRuntimeScript } from "@t3tools/shared/connectRuntimeScript";
- import * as Mime from "effect/http/Mime";
+ import { isDevProxiedPath } from "@t3tools/shared/devProxy";
  import {
-   AuthOrchestrationOperateScope,
-@@ -906,6 +907,13 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
+   injectMcpAppCookieBootstrap,
+@@ -930,6 +931,13 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
        });
      }
  
@@ -86,50 +89,29 @@ index 33ca07d..d6e53b7 100644
  
  function hasConnectCliAuthConfig(): boolean {
 diff --git a/apps/web/src/cloud/publicConfig.ts b/apps/web/src/cloud/publicConfig.ts
-index 60f5d1f..738db82 100644
+index 06506ff..6fa412e 100644
 --- a/apps/web/src/cloud/publicConfig.ts
 +++ b/apps/web/src/cloud/publicConfig.ts
-@@ -45,11 +45,11 @@ function normalizeSecureUrl(value: string): string | null {
- export function resolveCloudPublicConfig(): CloudPublicConfig {
-   return {
-     clerkPublishableKey: trimNonEmpty(
--      import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined,
-+      globalThis.window?.t3ConnectConfig?.clerkPublishableKey ?? (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined),
-     ),
-     clerkJwtTemplate: trimNonEmpty(import.meta.env.VITE_CLERK_JWT_TEMPLATE as string | undefined),
-     relayUrl: normalizeSecureRelayUrl(
--      (import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined) ?? "",
-+      (globalThis.window?.t3ConnectConfig?.relayUrl ?? (import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined)) ?? "",
-     ),
-     relayTracing: {
-       tracesUrl: normalizeSecureUrl(
-diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
-index 4a39af7..8d375ec 100644
---- a/apps/web/src/main.tsx
-+++ b/apps/web/src/main.tsx
-@@ -5,7 +5,7 @@ import "@fontsource-variable/inter";
- import "./index.css";
+@@ -43,9 +43,12 @@ function normalizeSecureUrl(value: string): string | null {
+ }
  
- import { trackKeyboardLayout } from "./keyboardLayout";
--import { hasCloudPublicConfig } from "./cloud/publicConfig";
-+import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
- import { isElectron } from "./env";
- import { startAppServices } from "./appInit";
- import { AppRoot } from "./AppRoot";
-@@ -17,7 +17,7 @@ import.meta.hot?.dispose(stopTrackingKeyboardLayout);
+ function resolveConnectConfig() {
+-  const clerkPublishableKey = trimNonEmpty(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
++  const runtimeConfig = globalThis.window?.t3ConnectConfig;
++  const clerkPublishableKey = trimNonEmpty(
++    runtimeConfig?.clerkPublishableKey ?? import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
++  );
+   const clerkJwtTemplate = trimNonEmpty(import.meta.env.VITE_CLERK_JWT_TEMPLATE);
+-  const relayUrl = trimNonEmpty(import.meta.env.VITE_T3CODE_RELAY_URL);
++  const relayUrl = trimNonEmpty(runtimeConfig?.relayUrl ?? import.meta.env.VITE_T3CODE_RELAY_URL);
  
- const router = startAppServices();
- 
--const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
-+const { clerkPublishableKey } = resolveCloudPublicConfig();
- 
- const app = <AppRoot router={router} />;
- 
+   // Keep each deployment's Clerk identity and relay together, even with a partial override.
+   if (!clerkPublishableKey && !clerkJwtTemplate && !relayUrl && typeof window !== "undefined") {
 diff --git a/apps/web/src/vite-env.d.ts b/apps/web/src/vite-env.d.ts
-index 307b9c5..7171a44 100644
+index 869702f..23e8885 100644
 --- a/apps/web/src/vite-env.d.ts
 +++ b/apps/web/src/vite-env.d.ts
-@@ -24,6 +24,11 @@ interface ImportMeta {
+@@ -25,6 +25,11 @@ interface ImportMeta {
  
  declare global {
    interface Window {
@@ -142,7 +124,7 @@ index 307b9c5..7171a44 100644
      /** Dev builds only, from DevReplayHost. Agents call these from the browser console. */
      t3dev?: {
 diff --git a/packages/shared/package.json b/packages/shared/package.json
-index 55d3b96..763ac97 100644
+index 426c7cf..017f613 100644
 --- a/packages/shared/package.json
 +++ b/packages/shared/package.json
 @@ -3,6 +3,7 @@
