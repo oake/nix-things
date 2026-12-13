@@ -210,9 +210,15 @@ let
           }:
           let
             package = prev.${name};
+            pinned = package.overrideAttrs (finalAttrs: old: override finalAttrs old // { inherit version; });
           in
           if keepPinned || lib.versionOlder package.version version then
-            package.overrideAttrs (finalAttrs: old: override finalAttrs old // { inherit version; })
+            pinned.overrideAttrs (old: {
+              passthru = old.passthru or { } // {
+                packagePin = true;
+                updateScript = null;
+              };
+            })
           else
             lib.warn "package-pins.nix: using the upstream ${name} v${package.version}, remove your v${version} pin" package
         ) packagePins;
@@ -496,7 +502,9 @@ let
         (lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
           lib.mapAttrs (name: _: pkgs.linuxPackages.${name}) consumerKernelPackageEntries
         ))
-        // lib.mapAttrs (name: _: pkgs.${name}) consumerPackagePins
+        // lib.filterAttrs (_: pkg: pkg.passthru.packagePin or false) (
+          lib.mapAttrs (name: _: pkgs.${name}) consumerPackagePins
+        )
         // mkPackagesForEntries consumerPackageEntries pkgs;
 
       packages = lib.mapAttrs filterPlatforms unfilteredPackages;
