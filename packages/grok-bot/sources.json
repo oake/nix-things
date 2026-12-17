@@ -1,14 +1,14 @@
 {
-  "version": "1.11.2",
-  "commitSha": "fbd6f860e21a4bbff413c1768682f7b80d35cee2",
+  "version": "1.12.1",
+  "commitSha": "b7c6a05d82b157970fbf2382ac471b2de739bf00",
   "sources": {
     "x86_64-linux": {
-      "url": "https://downloads.cursor.com/grokbot/stable/fbd6f860e21a4bbff413c1768682f7b80d35cee2/linux/x64/grok-bot_1.11.2_amd64.deb",
-      "hash": "sha256-JDCu5T688UYPfDRthyIbXKiAlS9Ils6pfMpnWNgrWfI="
+      "url": "https://downloads.cursor.com/grokbot/stable/b7c6a05d82b157970fbf2382ac471b2de739bf00/linux/x64/grok-bot_1.12.1_amd64.deb",
+      "hash": "sha256-QS+VvQ6yH0KGnibusr0l8W/CAqanZ+pSUdCWtc7SBwk="
     },
     "aarch64-linux": {
-      "url": "https://downloads.cursor.com/grokbot/stable/fbd6f860e21a4bbff413c1768682f7b80d35cee2/linux/arm64/grok-bot_1.11.2_arm64.deb",
-      "hash": "sha256-K0fh3gcFmM8DKPsnFCLe+FvamZWU4RMbfud7ozQyueU="
+      "url": "https://downloads.cursor.com/grokbot/stable/b7c6a05d82b157970fbf2382ac471b2de739bf00/linux/arm64/grok-bot_1.12.1_arm64.deb",
+      "hash": "sha256-crBs28Jt+mQpOTlWQvDbrvhDVmZVOGoO9A5tGLz1xcw="
     }
   }
 }
