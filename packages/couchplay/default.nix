@@ -40,13 +40,13 @@ let
 in
 pkgs.stdenv.mkDerivation (finalAttrs: {
   inherit pname;
-  version = "0.7.0";
+  version = "0.7.1";
 
   src = pkgs.fetchFromGitHub {
     owner = "hikaps";
     repo = "couchplay";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-VITiDsqUTTbYRBnVil62S1eDBonSIOtluLrmeLf2RTo=";
+    hash = "sha256-3EYllLVUICjiTOZaLx8XDH7/joiJezNfBvp7sgeTabs=";
   };
 
   patches = [
