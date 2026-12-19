@@ -37,7 +37,7 @@ let
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
   inherit pname;
-  version = "5.2.3";
+  version = "5.2.4";
 
   # macOS needs the native app bundle (JNI libs, VAqua, macOS main class);
   # elsewhere the jars are arch-independent, so the x86_64 tarball serves all.
@@ -47,9 +47,9 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     }";
     hash =
       if isDarwin then
-        "sha256-xvCNQNOfyGWw1OSYn4nEKPQ7olsOVATHlDvZgTF/8NI="
+        "sha256-6KalS2D92f2LYK2ugAdIft2YvNtRyQ6X0HaU/4Sino0="
       else
-        "sha256-r+IuJxwcc13+8sSnbikaXMtzY0saD344cAmRGKxd6qk=";
+        "sha256-1S+/0uDQ0maSfOAkvN9vkECNChlNQBAehU/fG98iwTg=";
     curlOptsList = [
       "--user-agent"
       "Mozilla/5.0"
