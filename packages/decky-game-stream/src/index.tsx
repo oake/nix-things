@@ -4,8 +4,6 @@ import {
   PanelSectionRow,
   SliderField,
   ToggleField,
-  findClassModule,
-  findModuleExport,
   findSP,
   getGamepadNavigationTrees,
   staticClasses,
@@ -94,66 +92,64 @@ function createBadge(doc: Document) {
 }
 
 function syncBadge() {
-  const headerClasses = findClassModule((m) => m.Header && m.Clock && m.HeaderItem) as
-    | Record<string, string>
-    | undefined;
   for (const doc of steamDocuments()) {
-    const headers = headerClasses ? [...doc.querySelectorAll("." + headerClasses.Header)] : [];
-    for (const badge of doc.querySelectorAll("." + BADGE_CLASS)) {
-      if (!state.streaming || !headers.includes(badge.parentElement!)) badge.remove();
+    if (!state.streaming) {
+      doc.querySelectorAll("." + BADGE_CLASS).forEach((badge) => badge.remove());
+      continue;
     }
-    if (!state.streaming || !headerClasses) continue;
-    for (const header of headers) {
-      if ([...header.children].some((c) => c.classList.contains(BADGE_CLASS))) continue;
-      const firstItem = [...header.children].find((c) => c.classList.contains(headerClasses.HeaderItem));
-      header.insertBefore(createBadge(doc), firstItem ?? header.firstElementChild);
+    for (const header of doc.querySelectorAll("#header.GamepadMode")) {
+      if (header.querySelector("." + BADGE_CLASS)) continue;
+      // The full header has a growing search field before the action buttons.
+      const firstAction = header.querySelector(':scope > [role="link"], :scope > [role="button"]');
+      header.insertBefore(createBadge(doc), firstAction ?? header.firstElementChild);
     }
   }
 }
 
-// Steam handles Guide + View natively. Read the resulting setting and use the same
-// setter as Steam's Accessibility panel to re-arm the chord.
-const SCREEN_READER = "accessibility_screen_reader_enabled";
 const TOAST_MS = 2000;
-interface ClientSettingsStore {
-  clientSettings: Record<string, unknown>;
-  GetClientSetting(name: string): [unknown, (value: boolean) => Promise<unknown>];
+const SCREEN_READER = "accessibility_screen_reader_enabled";
+
+interface ObservableSettings {
+  intercept_(fn: (change: SettingChange) => SettingChange | null): () => void;
 }
-let clientSettingsStore: ClientSettingsStore | undefined;
-let lastLookup = 0;
-let chordArmed = false;
-let resettingReader = false;
+declare const settingsStore: {
+  clientSettings: Record<symbol, ObservableSettings>;
+  GetClientSetting(name: string): [boolean, (value: boolean) => Promise<unknown>];
+};
+interface SettingChange {
+  name: string;
+  newValue: unknown;
+}
 
-async function watchChord() {
-  if (!clientSettingsStore) {
-    if (Date.now() - lastLookup < 5000) return;
-    lastLookup = Date.now();
-    clientSettingsStore = findModuleExport(
-      (e) => e && typeof e === "object" && "clientSettings" in e && typeof e.GetClientSetting === "function",
-    );
-    if (!clientSettingsStore) return;
-  }
+// Steam handles Quick Access + View natively. Intercept its MobX update before
+// the footer renders the screen reader alert, then re-arm the native binding.
+function watchChord() {
+  const settings = settingsStore.clientSettings;
+  const mobx = Object.getOwnPropertySymbols(settings).find((key) => key.description === "mobx administration");
+  if (!mobx) throw new Error("Steam client settings are not observable");
 
-  const [enabled, setEnabled] = clientSettingsStore.GetClientSetting(SCREEN_READER);
-  if (enabled !== true) {
-    chordArmed = true;
-    return;
-  }
-
-  if (chordArmed) {
-    chordArmed = false;
-    void toggleFromChord();
-  }
-
-  if (resettingReader) return;
-  resettingReader = true;
-  try {
-    await setEnabled(false);
-  } catch (error) {
+  const [enabled, setEnabled] = settingsStore.GetClientSetting(SCREEN_READER);
+  let armed = !enabled;
+  const reset = () => setEnabled(false).catch((error) => {
+    armed = true;
     console.error("game-stream: reset shortcut", error);
-  } finally {
-    resettingReader = false;
-  }
+  });
+  if (enabled) void reset();
+
+  return settings[mobx].intercept_((change) => {
+    if (change.name !== SCREEN_READER) return change;
+    if (!change.newValue) {
+      armed = true;
+      return change;
+    }
+    if (armed) {
+      armed = false;
+      // Let SteamOS Manager finish starting the placeholder before stopping it.
+      setTimeout(reset, 150);
+      void toggleFromChord();
+    }
+    return null;
+  });
 }
 
 async function toggleFromChord() {
@@ -282,7 +278,12 @@ function Content() {
 }
 
 export default definePlugin(() => {
-  chordArmed = false;
+  let unwatchChord: (() => void) | undefined;
+  try {
+    unwatchChord = watchChord();
+  } catch (error) {
+    console.error("game-stream: shortcut unavailable", error);
+  }
   refresh();
   const timer = setInterval(refresh, 2000);
   // quick, so the badge is there as soon as a header (re)appears, e.g. when opening Quick Access
@@ -293,8 +294,6 @@ export default definePlugin(() => {
       console.error("game-stream: badge", e);
     }
   }, 500);
-  // a cheap boolean read, so polling it often keeps the chord responsive
-  const chordTimer = setInterval(watchChord, 150);
 
   return {
     name: "Game Stream",
@@ -304,7 +303,7 @@ export default definePlugin(() => {
     onDismount() {
       clearInterval(timer);
       clearInterval(badgeTimer);
-      clearInterval(chordTimer);
+      unwatchChord?.();
       state = { ...state, streaming: false };
       syncBadge();
     },
