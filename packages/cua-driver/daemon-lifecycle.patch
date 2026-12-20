@@ -1,6 +1,6 @@
 --- a/libs/cua-driver/rust/crates/cua-driver/src/cli.rs
 +++ b/libs/cua-driver/rust/crates/cua-driver/src/cli.rs
-@@ -1292,6 +1292,7 @@
+@@ -1462,6 +1462,7 @@
  const UNLISTED_OPTIONS: &[(&str, &str, bool)] = &[
      // Internal embedded-host lifetime contract (`EmbeddedCuaDriverHost`).
      ("serve", "--parent-liveness-stdio", false),
@@ -8,7 +8,7 @@
      // Removed picture-in-picture preview, still accepted and ignored.
      ("serve", "--experimental-pip", false),
      ("serve", "--experimental-pip-geometry", true),
-@@ -1623,6 +1624,7 @@
+@@ -1833,6 +1834,7 @@
          &state,
          experimental_history,
          true,
@@ -16,7 +16,7 @@
      )
  }
  
-@@ -1647,6 +1649,7 @@
+@@ -1857,6 +1859,7 @@
      state: &crate::history_runtime::DaemonLaunchState,
      experimental_history: bool,
      allow_managed_restart: bool,
@@ -24,7 +24,7 @@
  ) -> Result<(), LaunchDaemonError> {
      use std::process::{Command as Cmd, Stdio};
  
-@@ -1665,7 +1668,10 @@
+@@ -1895,7 +1898,10 @@
      // than one copy is registered (for example `/Applications` and
      // `~/Applications`), LaunchServices may otherwise pick a different copy
      // than the one this CLI belongs to, with different TCC grants.
@@ -36,7 +36,7 @@
      // `daemon_launch_arguments` keeps forwarding the legacy compatibility flag
      // so existing launch configurations behave the same across proxy and
      // in-process paths. It currently has no tool-surface effect.
-@@ -1724,6 +1730,7 @@
+@@ -1961,6 +1967,7 @@
      state: &crate::history_runtime::DaemonLaunchState,
      experimental_history: bool,
      allow_managed_restart: bool,
@@ -44,9 +44,9 @@
  ) -> Result<(), LaunchDaemonError> {
      let executable = std::env::current_exe().map_err(|error| LaunchDaemonError {
          kind: LaunchDaemonErrorKind::Failed,
-@@ -2018,12 +2025,44 @@
- 
-     let already_running = crate::serve::is_daemon_listening(&socket_path);
+@@ -2256,12 +2263,44 @@
+     let mut on_startup = Some(on_startup);
+     let already_running = crate::serve::is_daemon_listening(socket_path);
      if already_running && !grants.is_empty() {
 -        if let Some(on_startup) = on_startup.take() {
 -            on_startup(McpDaemonStartup::AlreadyRunning, false, "none");
@@ -58,7 +58,7 @@
 +            cua_driver_core::authorization::configure_launch_grants(grants)
 +                .map_err(anyhow::Error::msg)?;
 +            let response = crate::serve::send_request(
-+                &socket_path,
++                socket_path,
 +                &crate::serve::DaemonRequest {
 +                    method: "authorization_status".to_owned(),
 +                    name: None,
@@ -95,7 +95,7 @@
      }
      let mut daemon = McpDaemonStartup::AlreadyRunning;
      if !already_running {
-@@ -2041,12 +2080,10 @@
+@@ -2279,12 +2318,10 @@
          }
          #[cfg(target_os = "macos")]
          let experimental_history = {
@@ -111,17 +111,17 @@
              );
              crate::history_runtime::preview_admitted_preference()
          };
-@@ -2047,7 +2084,18 @@
+@@ -2304,7 +2341,18 @@
              }
              true
          };
--        if let Err(error) = launch_daemon_and_wait(&socket_path, 10, grants, experimental_history) {
+-        if let Err(error) = launch_daemon_and_wait(socket_path, 10, grants, experimental_history) {
 +        let state = crate::history_runtime::DaemonLaunchState {
 +            grants: grants.to_vec(),
 +            ..Default::default()
 +        };
 +        if let Err(error) = launch_daemon_with_state_and_wait(
-+            &socket_path,
++            socket_path,
 +            10,
 +            &state,
 +            experimental_history,
@@ -131,7 +131,7 @@
              if let Some(on_startup) = on_startup.take() {
                  on_startup(
                      if error.kind == LaunchDaemonErrorKind::Timeout {
-@@ -3022,6 +3065,7 @@
+@@ -3373,6 +3421,7 @@
                  &prior_daemon_state,
                  true,
                  false,
@@ -139,7 +139,7 @@
              ) {
                  rollback_history_preview(
                      &socket_path,
-@@ -3168,7 +3212,7 @@
+@@ -3519,7 +3568,7 @@
      let _ = stop_history_daemon(socket_path);
      if prior_daemon_was_running && !crate::serve::is_daemon_listening(socket_path) {
          let _ =
@@ -150,9 +150,9 @@
  
 --- a/libs/cua-driver/rust/crates/cua-driver/src/serve.rs
 +++ b/libs/cua-driver/rust/crates/cua-driver/src/serve.rs
-@@ -34,6 +34,38 @@
- };
+@@ -35,6 +35,38 @@
  use cua_driver_core::daemon::{probe_presence, DaemonPresence, ToolGate};
+ use cua_driver_core::ipc::lanes;
  use cua_driver_core::paths::AppPaths;
 +
 +#[cfg(unix)]
@@ -186,13 +186,71 @@
 +        }
 +    }
 +}
- 
+
  static ACTIVE_PROXY_SESSIONS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
- 
-@@ -1097,6 +1129,14 @@
+
+@@ -1119,6 +1151,7 @@
+     trusted_host_connection: bool,
+     history_cli_executable_path: Option<std::path::PathBuf>,
+     shutdown: Shutdown,
++    #[cfg(unix)] mcp_lifetime: std::sync::Arc<McpDaemonLifetime>,
+     trusted_resume_registry: TrustedResumeRegistry,
+ ) {
+     use tokio::io::{AsyncWriteExt, BufReader};
+@@ -1136,6 +1169,8 @@
+
+     // Legacy session_begin binds cleanup to the control connection.
+     let mut control_session_id: Option<ProxyLease> = None;
++    #[cfg(unix)]
++    let mut _mcp_connection = None;
+     let mut trusted_session: Option<TrustedConnectionSession> = None;
+
+     while let Ok(Some(line)) = lines.next().await {
+@@ -1157,6 +1192,8 @@
+         let fresh = control_session_id.is_none() && trusted_session.is_none();
+         let response = match req.method.as_str() {
+             "mcp_envelope_stream" if fresh => {
++                #[cfg(unix)]
++                let _connection = mcp_lifetime.connect();
+                 let _ = crate::mcp_envelope::accept(reg.clone(), lines.into_inner(), writer).await;
+                 return;
+             }
+@@ -1166,6 +1203,11 @@
+                 } else {
+                     match serde_json::from_value::<lanes::Hello>(req.args.unwrap()) {
+                         Ok(hello) if hello.version == lanes::VERSION => {
++                            #[cfg(unix)]
++                            let _connection = match hello.surface {
++                                lanes::Surface::Cli => None,
++                                _ => mcp_lifetime.connect(),
++                            };
+                             let _ = crate::live::accept(
+                                 reg,
+                                 hello.surface,
+@@ -1186,6 +1228,8 @@
+                     req.args.unwrap_or_else(|| serde_json::json!({})),
+                 ) {
+                     Ok(grant) => {
++                        #[cfg(unix)]
++                        let _connection = mcp_lifetime.connect();
+                         let surface = lanes::Surface::Live {
+                             pid: grant.pid,
+                             foreground: grant.foreground,
+@@ -1347,6 +1391,10 @@
+             "sessions_list" => DaemonResponse::ok(reg.operator_sessions_json()),
+             "session_begin" if fresh => {
+                 if let Some(sid) = req.session_id {
++                    #[cfg(unix)]
++                    {
++                        _mcp_connection = mcp_lifetime.connect();
++                    }
+                     control_session_id = Some(bind_proxy(&sid));
+                 }
+                 DaemonResponse::ok(serde_json::json!({"session_begin":true}))
+@@ -1489,6 +1537,14 @@
          std::future::pending::<()>().await;
      };
-     tokio::pin!(executable_replaced);
+     tokio::pin!(termination);
 +    let mcp_lifetime = std::sync::Arc::new(McpDaemonLifetime {
 +        enabled: std::env::args().any(|arg| arg == "--mcp-lifetime"),
 +        connected: std::sync::atomic::AtomicBool::new(false),
@@ -201,47 +259,17 @@
 +    });
 +    let mcp_startup_timeout = tokio::time::sleep(std::time::Duration::from_secs(30));
 +    tokio::pin!(mcp_startup_timeout);
- 
+
      // Idle-session and recording maintenance is owned by the SDK runtime so
      // direct embedded applications and daemon-backed clients behave alike.
-@@ -1123,6 +1163,7 @@
-                 let history_cli_executable_path = history_cli_executable_path(&stream).ok();
-                 let reg = sdk.clone();
-                 let shutdown_tx2 = shutdown_tx.clone();
-+                let mcp_lifetime = mcp_lifetime.clone();
-                 let trusted_resume_registry = trusted_resume_registry.clone();
- 
-                 connection_tasks.spawn(async move {
-@@ -1136,6 +1177,7 @@
-                     // connection EOFs (graceful proxy exit OR kill -9, both
-                     // kernel-guaranteed), the post-loop block reaps the session.
-                     let mut control_session_id: Option<String> = None;
-+                    let mut mcp_connection = None;
-                     let mut trusted_session: Option<TrustedConnectionSession> = None;
- 
-                     while let Ok(Some(line)) = lines.next_line().await {
-@@ -1161,6 +1203,7 @@
-                             "mcp_envelope_stream" if control_session_id.is_none() && trusted_session.is_none() => {
-                                 // Existing local-peer authentication already passed.
-                                 // Registry and session lifetime belong to this stream.
-+                                let _mcp_connection = mcp_lifetime.connect();
-                                 let _ = crate::mcp_envelope::accept(reg.clone(), lines.into_inner(), writer).await;
-                                 return;
-                             }
-@@ -1428,6 +1471,9 @@
-                                 // the ONLY place a connection is marked control;
-                                 // per-call connections never send this. ACK ok.
-                                 if let Some(sid) = req.session_id.as_deref() {
-+                                    if mcp_connection.is_none() {
-+                                        mcp_connection = mcp_lifetime.connect();
-+                                    }
-                                     control_session_id = Some(sid.to_owned());
-                                     active_proxy_sessions()
-                                         .lock()
-@@ -1493,6 +1539,17 @@
-                     }
-                 });
-             }
+@@ -1516,8 +1572,19 @@
+                 let (reader, writer) = stream.into_split();
+                 connection_tasks.spawn(authenticated_connection(
+                     reader, writer, sdk.clone(), trusted_host_connection,
+-                    history_cli_executable_path, shutdown_tx.clone(), trusted_resume_registry.clone(),
++                    history_cli_executable_path, shutdown_tx.clone(), mcp_lifetime.clone(), trusted_resume_registry.clone(),
+                 ));
++            }
 +            _ = mcp_lifetime.disconnected.notified(), if mcp_lifetime.enabled => {
 +                if mcp_lifetime.clients.load(std::sync::atomic::Ordering::SeqCst) == 0 {
 +                    eprintln!("Last MCP client disconnected; shutting down Cua Driver daemon.");
@@ -252,13 +280,12 @@
 +                && !mcp_lifetime.connected.load(std::sync::atomic::Ordering::SeqCst) => {
 +                eprintln!("No MCP client connected within 30s; shutting down Cua Driver daemon.");
 +                break;
-+            }
+             }
              _ = &mut shutdown_rx => {
                  eprintln!("Cua Driver daemon shutting down.");
-                 break;
 --- a/libs/cua-driver/rust/crates/cua-driver-core/src/authorization.rs
 +++ b/libs/cua-driver/rust/crates/cua-driver-core/src/authorization.rs
-@@ -1430,6 +1430,7 @@
+@@ -1453,6 +1453,7 @@
      let mut status = serde_json::json!({
          "permission_mode": mode.as_ref().map(|mode| mode.as_str()).ok(),
          "permission_mode_valid": mode.is_ok(),
