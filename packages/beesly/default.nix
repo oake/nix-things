@@ -32,6 +32,6 @@ pkgs.buildDotnetModule {
     description = "Cisco phone XML services with Home Assistant and FreePBX integration";
     homepage = "https://github.com/maeve-oake/beesly";
     mainProgram = "beesly";
-    platforms = pkgs.lib.platforms.linux;
+    platforms = [ "x86_64-linux" ];
   };
 }
