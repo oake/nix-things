@@ -73,7 +73,7 @@ stdenv.mkDerivation (
   in
   {
     inherit pname;
-    version = "0.1.16";
+    version = "0.1.17";
     strictDeps = true;
     __structuredAttrs = true;
 
@@ -81,10 +81,10 @@ stdenv.mkDerivation (
       owner = "pingdotgg";
       repo = "t3code";
       tag = "v${finalAttrs.version}";
-      hash = "sha256-g7iwYrCBnxcIZ/oOC7JmHyY3Z32dVq6R5j0+1MJtw8M=";
+      hash = "sha256-S9Rq49GulW3bryT66IfT1wvAtw5zswnT8JvfPwgxazM=";
     };
 
-    # The v0.1.16 lockfile pins undici directly while the server uses the catalog.
+    # The v0.1.17 lockfile pins undici directly while the server uses the catalog.
     # TODO: remove when fixed
     patches = [
       ./undici-lockfile.patch
@@ -173,9 +173,9 @@ stdenv.mkDerivation (
       fetcherVersion = 5;
       hash =
         if desktop then
-          "sha256-BOXiyB77KQ1Yp7/v5T50ptvXt66pxukpJD49RAS7X/k="
+          "sha256-/OnlJ15FHNm53qjSpTW5l8007olKp5cAuJ18dk6VAzI="
         else
-          "sha256-qFf6BKGmwqyyscD8TLDXm90b7vB0b0Z1qOGxN6U4/3o=";
+          "sha256-OhazqQA+yGlaSK7LTjlGmvAzcIpzOCVREg8MuupkOtQ=";
     };
 
     buildPhase = ''
