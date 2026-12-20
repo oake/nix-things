@@ -1,13 +1,13 @@
 { pkgs, pname }:
 pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
   inherit pname;
-  version = "3.0.2";
+  version = "3.0.3";
 
   src = pkgs.fetchFromGitHub {
     owner = "aklofas";
     repo = "kicad-happy";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-A+qas/v9fAoGuCEVSHO5V8hOeJKMSNHwsLBfznVfDss=";
+    hash = "sha256-rd2NaZ61Fip6a9JzcxM5/j31zEs+DlJDw4dNuAl3g5E=";
   };
 
   dontConfigure = true;
