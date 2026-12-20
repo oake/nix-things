@@ -293,7 +293,7 @@ index 3b94abc..4d009c6 100644
          m_pendingInstanceConfigs.append(config);
      }
 
-@@ -997,7 +1115,53 @@ bool SessionRunner::startPadForwarders()
+@@ -997,7 +1115,57 @@ bool SessionRunner::startPadForwarders()
      }
 
      const auto &profile = activeProfile();
@@ -327,6 +327,10 @@ index 3b94abc..4d009c6 100644
 +            }
 +            for (int eventNumber : events) {
 +                const QVariantMap device = m_deviceManager->getDevice(eventNumber);
++                qCDebug(couchplayCore) << "Instance" << i << "gets device" << device.value(QStringLiteral("name")).toString()
++                                       << device.value(QStringLiteral("path")).toString() << "type"
++                                       << device.value(QStringLiteral("type")).toString() << "stableId"
++                                       << device.value(QStringLiteral("stableId")).toString();
 +                const QString path = device.value(QStringLiteral("path")).toString();
 +                if (!path.startsWith(QLatin1String("/dev/input/event"))
 +                    || nativeControllers.contains(device.value(QStringLiteral("physPath")).toString())) {
@@ -347,7 +351,7 @@ index 3b94abc..4d009c6 100644
          // Every instance gets a pad, including streaming ones, so a Moonlight client that joins late has a node.
          auto *forwarder = new PadForwarder(this);
          m_padForwarders.insert(i, forwarder);
-@@ -1006,40 +1170,90 @@ bool SessionRunner::startPadForwarders()
+@@ -1006,44 +1174,90 @@ bool SessionRunner::startPadForwarders()
          connect(forwarder, &PadForwarder::sourceLost, this, [i](const QString &path) {
              qCDebug(couchplayCore) << "Pad source lost for instance" << i << path;
          });
@@ -365,6 +369,10 @@ index 3b94abc..4d009c6 100644
 -        const QList<int> events = m_deviceManager->getDevicesForInstance(i);
 -        for (int eventNumber : events) {
 -            const QVariantMap device = m_deviceManager->getDevice(eventNumber);
+-            qCDebug(couchplayCore) << "Instance" << i << "gets device" << device.value(QStringLiteral("name")).toString()
+-                                   << device.value(QStringLiteral("path")).toString() << "type"
+-                                   << device.value(QStringLiteral("type")).toString() << "stableId"
+-                                   << device.value(QStringLiteral("stableId")).toString();
 -            const QString path = device.value(QStringLiteral("path")).toString();
 -            if (!path.startsWith(QLatin1String("/dev/input/event"))) {
 +    }
