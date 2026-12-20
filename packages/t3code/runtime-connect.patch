@@ -2,7 +2,7 @@ diff --git a/apps/desktop/src/app/DesktopClerk.ts b/apps/desktop/src/app/Desktop
 index d2e18f7..cc06a38 100644
 --- a/apps/desktop/src/app/DesktopClerk.ts
 +++ b/apps/desktop/src/app/DesktopClerk.ts
-@@ -80,9 +80,10 @@ function resolveDesktopClerkFrontendApiHostname(
+@@ -95,9 +95,10 @@ function resolveDesktopClerkFrontendApiHostname(
  }
  
  export const desktopClerkFrontendApiHostname = resolveDesktopClerkFrontendApiHostname(
@@ -15,7 +15,7 @@ index d2e18f7..cc06a38 100644
 +      : __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__),
  );
  
- function createDesktopClerkBridge(tokenDirectory: string, isDevelopment: boolean) {
+ const decodeLaunchInstanceMetadata = Schema.decodeUnknownOption(
 diff --git a/apps/desktop/src/electron/ElectronProtocol.ts b/apps/desktop/src/electron/ElectronProtocol.ts
 index b7e77c1..acb29f9 100644
 --- a/apps/desktop/src/electron/ElectronProtocol.ts
@@ -132,9 +132,9 @@ index 426c7cf..017f613 100644
    "type": "module",
    "exports": {
 +    "./connectRuntimeScript": "./src/connectRuntimeScript.ts",
+     "./directoryEntries": "./src/directoryEntries.ts",
      "./read-aloud": "./src/readAloud.ts",
      "./formatBytes": {
-       "types": "./src/formatBytes.ts",
 diff --git a/packages/shared/src/connectRuntimeScript.ts b/packages/shared/src/connectRuntimeScript.ts
 new file mode 100644
 index 0000000..55d4cbc
