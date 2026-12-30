@@ -14,7 +14,7 @@ let
 in
 buildGo127Module (finalAttrs: {
   inherit pname;
-  version = "0.21.2";
+  version = "0.22.0";
 
   # Enable the NVML collector on glibc-based Linux builds.
   tags = lib.optionals stdenv.hostPlatform.isGnu [ "glibc" ];
@@ -23,7 +23,7 @@ buildGo127Module (finalAttrs: {
     owner = "henrygd";
     repo = "beszel";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-O5RtDg6V7RBjV7Pe75YppGz8JSVziwfvLBYDD/l6ZAc=";
+    hash = "sha256-R6WqqB3ieoW4rwGnsve6WAoxWmzagAcSjqmPmGUkUmc=";
   };
 
   webui = buildNpmPackage {
@@ -57,10 +57,10 @@ buildGo127Module (finalAttrs: {
 
     sourceRoot = "${finalAttrs.src.name}/internal/site";
 
-    npmDepsHash = "sha256-pL4Qmi17CC4t6G/Mw/AgZUPf6cl0UPm75zfHVfrkoKI=";
+    npmDepsHash = "sha256-qZy72Tu6ObQy4O+kA4MvKfVirVZjV3Tos5DPopegkk8=";
   };
 
-  vendorHash = "sha256-VDFdCoVIB1idUo1Buek6Im4uwYMduYY/PEdSJFgLuFo=";
+  vendorHash = "sha256-OsCkz62U3hxgXSWekjxKSA5RutVpvzFFSuHJ0xHQzuk=";
 
   preBuild = ''
     mkdir -p internal/site/dist
