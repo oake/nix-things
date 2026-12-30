@@ -1,11 +1,11 @@
-pkgs: targetPkgs: hostName: nixosConfig:
+pkgs: hostName: nixosConfig:
 let
-  inherit ((import ./helpers.nix) { inherit pkgs targetPkgs; }) mkFlakeScript;
+  mkFlakeScript = import ./helpers.nix pkgs;
   config = nixosConfig.config;
   isLxc = config.lxc.enable;
   isImpermanence = config.disko.simple.impermanence.enable;
   pubkeyPath = config.age.rekey.hostPubkeyRelPath;
-  inherit (targetPkgs) openssh age;
+  inherit (pkgs) openssh age;
 in
 mkFlakeScript "bootstrap-${hostName}" [ openssh age ] ''
   CURRENT_STEP=1
@@ -95,7 +95,7 @@ mkFlakeScript "bootstrap-${hostName}" [ openssh age ] ''
   wipe
   git add --all
   echo "Rekeying..."
-  nix run .#agenix-rekey.${targetPkgs.stdenv.hostPlatform.system}.rekey -- -a
+  nix run .#agenix-rekey.${pkgs.stdenv.hostPlatform.system}.rekey -- -a
 
   CURRENT_STEP=5
   wipe

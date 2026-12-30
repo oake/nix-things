@@ -1,9 +1,9 @@
-pkgs: targetPkgs: hostName: nixosConfiguration:
+pkgs: hostName: nixosConfiguration:
 let
   cfg = nixosConfiguration.config;
-  inherit ((import ./helpers.nix) { inherit pkgs targetPkgs; }) mkFlakeScript;
+  mkFlakeScript = import ./helpers.nix pkgs;
 
-  inherit (targetPkgs) openssh gum;
+  inherit (pkgs) openssh gum;
   tarball = cfg.system.build.tarball + "/" + cfg.image.filePath;
   tarballName = cfg.image.fileName;
   pve = cfg.lxc.pve;
